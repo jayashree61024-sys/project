@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block title %}Ride Details — RideLink{% endblock %}
+{% block content %}
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card stat-card p-4 mb-4">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+                <div>
+                    <span class="badge {% if ride.status == 'scheduled' %}bg-primary{% elif ride.status == 'active' %}bg-success{% elif ride.status == 'completed' %}bg-secondary{% else %}bg-danger{% endif %} text-uppercase">
+                        {{ ride.status }}
+                    </span>
+                    <span class="ms-2 text-muted small">{{ ride.travel_date }} at {{ ride.departure_time.strftime('%H:%M') }}</span>
+                </div>
+                <div class="fs-4 fw-bold text-success">${{ "%.2f"|format(ride.price_per_seat) }} <span class="fs-6 text-muted fw-normal">/ seat</span></div>
+            </div>
+
+            <h1 class="h4 fw-bold mb-1">{{ ride.source_name }}</h1>
+            <div class="text-muted my-1"><i class="bi bi-arrow-down-circle text-success"></i></div>
+            <h2 class="h4 fw-bold mb-3">{{ ride.destination_name }}</h2>
+
+            <div class="row g-3 small text-muted mb-3">
+                <div class="col-sm-4"><i class="bi bi-signpost-2 me-1 text-success"></i><strong>Distance:</strong> {{ "%.2f"|format(ride.distance_km) }} km</div>
+                <div class="col-sm-4"><i class="bi bi-clock me-1 text-success"></i><strong>Duration:</strong> ~{{ ride.duration_minutes }} min</div>
+                <div class="col-sm-4"><i class="bi bi-people me-1 text-success"></i><strong>Seats Left:</strong> {{ ride.available_seats }} / {{ ride.total_seats }}</div>
+            </div>
+
+            <div class="border-top pt-3 small">
+                <div><strong>Driver:</strong> {{ ride.driver.full_name }}</div>
+                <div><strong>Vehicle:</strong> {{ ride.driver.vehicle_make_model or 'Not specified' }} {% if ride.driver.vehicle_plate %}({{ ride.driver.vehicle_plate }}){% endif %}</div>
+                {% if ride.notes %}
+                <div class="mt-2"><strong>Notes:</strong> {{ ride.notes }}</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card stat-card p-3">
+            <h3 class="h6 fw-bold mb-2">Route Map</h3>
+            <div id="ride-detail-map" class="map-canvas d-flex align-items-center justify-content-center text-muted"
+                 data-src-lat="{{ ride.source_lat }}"
+                 data-src-lng="{{ ride.source_lng }}"
+                 data-dst-lat="{{ ride.destination_lat }}"
+                 data-dst-lng="{{ ride.destination_lng }}">
+                <span>Loading OpenStreetMap route...</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        {% if current_user.is_authenticated and current_user.id == ride.driver_id %}
+        <div class="card stat-card p-4 mb-4">
+            <h2 class="h5 fw-bold mb-3">Driver Ride Controls</h2>
+            <div class="d-grid gap-2">
+                {% if ride.status == 'scheduled' %}
+                <form method="post" action="{{ url_for('rides.start_ride', ride_id=ride.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-success w-100"><i class="bi bi-play-circle me-1"></i>Start Ride</button>
+                </form>
+                {% endif %}
+
+                {% if ride.status in ('scheduled', 'active') %}
+                <a href="{{ url_for('tracking.live_tracking_page', ride_id=ride.id) }}" class="btn btn-outline-primary">
+                    <i class="bi bi-broadcast me-1"></i>Live Driver Tracking
+                </a>
+                <form method="post" action="{{ url_for('rides.complete_ride', ride_id=ride.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-outline-success w-100"><i class="bi bi-check2-circle me-1"></i>Complete Ride</button>
+                </form>
+                <form method="post" action="{{ url_for('bookings.cancel_ride', ride_id=ride.id) }}" onsubmit="return confirm('Cancel this ride and notify all confirmed passengers?');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="reason" value="Cancelled by driver">
+                    <button type="submit" class="btn btn-outline-danger w-100"><i class="bi bi-x-circle me-1"></i>Cancel Ride</button>
+                </form>
+                {% endif %}
+            </div>
+
+            <hr>
+            <h3 class="h6 fw-bold mb-2">Passengers ({{ confirmed_bookings|length }})</h3>
+            {% if confirmed_bookings %}
+            <ul class="list-group list-group-flush small">
+                {% for b in confirmed_bookings %}
+                <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                    <span>
+                        {{ b.passenger.full_name }} ({{ b.seats_booked }} seat{{ 's' if b.seats_booked > 1 else '' }})
+                        <span class="text-muted">&bull; {{ b.payment_method|upper }}</span>
+                        {% if b.payment %}
+                        <span class="text-muted">&bull; {{ b.payment.payment_status|title }}</span>
+                        {% endif %}
+                    </span>
+                    <div class="d-flex gap-1">
+                        <a href="{{ url_for('messages.chat', booking_id=b.id) }}" class="btn btn-sm btn-outline-success">
+                            <i class="bi bi-chat-dots me-1"></i>Chat
+                        </a>
+                        <a href="{{ url_for('payments.payment_page', booking_id=b.id) }}" class="btn btn-sm btn-outline-primary">Payment</a>
+                    </div>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="small text-muted mb-0">No confirmed passengers yet.</p>
+            {% endif %}
+        </div>
+
+        {% elif current_user.is_authenticated %}
+            {% if user_booking %}
+            <div class="card stat-card p-4 mb-4 border-success">
+                <h2 class="h5 fw-bold text-success mb-2"><i class="bi bi-check-circle me-1"></i>Your Booking is {{ user_booking.status|title }}</h2>
+                <p class="small text-muted mb-3">
+                    Seats booked: <strong>{{ user_booking.seats_booked }}</strong> &bull;
+                    Total: <strong>${{ "%.2f"|format(user_booking.total_price) }}</strong> &bull;
+                    Payment: <strong>{{ user_booking.payment_method|upper }}</strong>
+                </p>
+                <div class="d-grid gap-2">
+                    {% if user_booking.payment %}
+                    <a href="{{ url_for('payments.payment_page', booking_id=user_booking.id) }}" class="btn btn-outline-primary">
+                        <i class="bi bi-credit-card me-1"></i>Payment: {{ user_booking.payment.payment_status|title }}
+                    </a>
+                    {% endif %}
+                    <a href="{{ url_for('messages.chat', booking_id=user_booking.id) }}" class="btn btn-success">
+                        <i class="bi bi-chat-dots me-1"></i>Private Chat with Driver
+                    </a>
+                    {% if ride.status in ('scheduled', 'active') %}
+                    <a href="{{ url_for('tracking.live_tracking_page', ride_id=ride.id) }}" class="btn btn-outline-primary">
+                        <i class="bi bi-geo-alt me-1"></i>View Live Driver Location
+                    </a>
+                    {% endif %}
+                    {% if user_booking.status == 'confirmed' and ride.status == 'scheduled' %}
+                    <form method="post" action="{{ url_for('bookings.cancel_booking', booking_id=user_booking.id) }}" onsubmit="return confirm('Cancel your booking and check alternative rides?');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-outline-danger w-100">Cancel Booking</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+            {% elif ride.status == 'scheduled' and ride.available_seats > 0 %}
+            <div class="card stat-card p-4">
+                <h2 class="h5 fw-bold mb-3">Book This Ride</h2>
+                <form method="post" action="{{ url_for('bookings.book_ride', ride_id=ride.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-3">
+                        <label for="seats_booked" class="form-label">Number of Seats</label>
+                        <input type="number" class="form-control" id="seats_booked" name="seats_booked" min="1" max="{{ ride.available_seats }}" value="1" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="payment_method" class="form-label">Payment Method</label>
+                        <select class="form-select" id="payment_method" name="payment_method" required>
+                            <option value="cash">Cash</option>
+                            <option value="upi">UPI</option>
+                        </select>
+                        <div class="form-text">Pay the driver directly; RideLink does not process payments.</div>
+                    </div>
+                    <button type="submit" class="btn btn-success w-100 fw-semibold">Confirm Booking</button>
+                </form>
+            </div>
+            {% else %}
+            <div class="card stat-card p-4 text-muted">
+                This ride is currently unavailable for new bookings ({{ ride.status }}).
+            </div>
+            {% endif %}
+        {% else %}
+        <div class="card stat-card p-4 text-center">
+            <p class="mb-3">Sign in to book seats, message the driver privately, or view live tracking.</p>
+            <a href="{{ url_for('auth.login', next=request.path) }}" class="btn btn-success">Sign In to Book</a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/maps.js') }}"></script>
+<script>window.addEventListener("DOMContentLoaded", window.initRideDetailMap);</script>
+{% endblock %}
+

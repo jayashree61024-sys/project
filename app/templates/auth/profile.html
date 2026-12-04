@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}My Profile — RideLink{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <div class="card stat-card p-4">
+            <h1 class="h4 fw-bold mb-1">Profile & Vehicle Settings</h1>
+            <p class="small text-muted mb-4">Your phone number and email are kept private and are never revealed inside driver-passenger chats.</p>
+            <form method="post" action="{{ url_for('auth.profile') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="mb-3">
+                    <label class="form-label">Email Address</label>
+                    <input type="email" class="form-control" value="{{ current_user.email }}" disabled>
+                </div>
+                <div class="mb-3">
+                    <label for="full_name" class="form-label">Full Name</label>
+                    <input type="text" class="form-control" id="full_name" name="full_name" value="{{ current_user.full_name }}" required>
+                </div>
+                <div class="mb-3">
+                    <label for="role" class="form-label">Role</label>
+                    <select class="form-select" id="role" name="role">
+                        <option value="both" {% if current_user.role == 'both' %}selected{% endif %}>Both Driver & Passenger</option>
+                        <option value="passenger" {% if current_user.role == 'passenger' %}selected{% endif %}>Passenger Only</option>
+                        <option value="driver" {% if current_user.role == 'driver' %}selected{% endif %}>Driver Only</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label for="phone_number" class="form-label">Phone Number (Private)</label>
+                    <input type="tel" class="form-control" id="phone_number" name="phone_number" value="{{ current_user.phone_number or '' }}">
+                </div>
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <label for="vehicle_make_model" class="form-label">Vehicle Make & Model</label>
+                        <input type="text" class="form-control" id="vehicle_make_model" name="vehicle_make_model" value="{{ current_user.vehicle_make_model or '' }}">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="vehicle_plate" class="form-label">Vehicle Plate</label>
+                        <input type="text" class="form-control" id="vehicle_plate" name="vehicle_plate" value="{{ current_user.vehicle_plate or '' }}">
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-success w-100 fw-semibold">Save Changes</button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

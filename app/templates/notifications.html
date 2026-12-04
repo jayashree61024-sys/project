@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Notifications — RideLink{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 fw-bold mb-0"><i class="bi bi-bell me-2 text-success"></i>Notifications</h1>
+    <form method="post" action="{{ url_for('notifications.mark_all_read') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-sm btn-outline-success">Mark All Read</button>
+    </form>
+</div>
+
+{% if notifications %}
+<div class="list-group shadow-sm">
+    {% for notif in notifications %}
+    <div class="list-group-item d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 {% if not notif.is_read %}bg-success-subtle{% endif %}">
+        <div>
+            <div class="d-flex align-items-center gap-2">
+                <span class="fw-bold">{{ notif.title }}</span>
+                {% if not notif.is_read %}
+                <span class="badge bg-success">New</span>
+                {% endif %}
+                <span class="text-muted small">{{ notif.created_at.strftime('%b %d, %Y %H:%M UTC') }}</span>
+            </div>
+            <p class="mb-0 small text-muted mt-1">{{ notif.message }}</p>
+        </div>
+        <form method="post" action="{{ url_for('notifications.mark_read', notification_id=notif.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-sm btn-outline-primary">
+                {% if notif.action_url %}Open{% else %}Mark Read{% endif %}
+            </button>
+        </form>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="card stat-card p-4 text-center text-muted">
+    You have no notifications yet.
+</div>
+{% endif %}
+{% endblock %}

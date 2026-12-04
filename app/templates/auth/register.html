@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Register — RideLink{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <div class="card stat-card p-4">
+            <h1 class="h4 fw-bold mb-3 text-center">Create Your RideLink Account</h1>
+            <form method="post" action="{{ url_for('auth.register') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="full_name" class="form-label">Full Name *</label>
+                        <input type="text" class="form-control" id="full_name" name="full_name" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="email" class="form-label">Email Address *</label>
+                        <input type="email" class="form-control" id="email" name="email" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="password" class="form-label">Password (min 6 chars) *</label>
+                        <input type="password" class="form-control" id="password" name="password" minlength="6" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="confirm_password" class="form-label">Confirm Password *</label>
+                        <input type="password" class="form-control" id="confirm_password" name="confirm_password" minlength="6" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="role" class="form-label">Account Role *</label>
+                        <select class="form-select" id="role" name="role">
+                            <option value="both" selected>Both Driver & Passenger</option>
+                            <option value="passenger">Passenger Only</option>
+                            <option value="driver">Driver Only</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="phone_number" class="form-label">Phone Number (kept private)</label>
+                        <input type="tel" class="form-control" id="phone_number" name="phone_number" placeholder="Never shown in chat">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="vehicle_make_model" class="form-label">Vehicle Make & Model (for drivers)</label>
+                        <input type="text" class="form-control" id="vehicle_make_model" name="vehicle_make_model" placeholder="e.g. Honda Civic">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="vehicle_plate" class="form-label">Vehicle Plate (optional)</label>
+                        <input type="text" class="form-control" id="vehicle_plate" name="vehicle_plate" placeholder="e.g. ABC-1234">
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-success w-100 fw-semibold mt-4">Create Account</button>
+            </form>
+            <p class="text-center small text-muted mt-3 mb-0">
+                Already registered? <a href="{{ url_for('auth.login') }}">Sign In</a>
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}

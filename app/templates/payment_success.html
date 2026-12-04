@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Payment Confirmation — RideLink{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-7">
+        <div class="card stat-card p-5 text-center">
+            <i class="bi bi-check-circle-fill text-success display-4"></i>
+            <h1 class="h3 fw-bold mt-3">Payment Confirmed</h1>
+            <p class="text-muted">Your {{ payment.payment_method|upper }} payment of ${{ "%.2f"|format(payment.amount) }} has been recorded.</p>
+            {% if payment.transaction_id %}
+            <p class="small"><strong>Transaction ID:</strong> {{ payment.transaction_id }}</p>
+            {% endif %}
+            <div class="d-flex justify-content-center gap-2">
+                <a href="{{ url_for('payments.payment_history') }}" class="btn btn-outline-primary">Payment History</a>
+                <a href="{{ url_for('rides.ride_detail', ride_id=payment.booking.ride_id) }}" class="btn btn-success">View Ride</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,221 @@
+from app.extensions import db
+import hashlib
+import hmac
+
+from app.models import Booking, Cancellation, Notification, Payment, Ride
+from tests.conftest import create_ride, create_user, login_as
+
+
+def test_booking_prevents_overbooking_duplicate_and_self_booking(client, app):
+    with app.app_context():
+        driver = create_user("driver@example.com", "Driver One")
+        pax1 = create_user("pax1@example.com", "Pax One")
+        pax2 = create_user("pax2@example.com", "Pax Two")
+        ride = create_ride(driver, total_seats=2)
+        ride_id = ride.id
+
+    # Driver cannot book own ride
+    login_as(client, "driver@example.com")
+    res = client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1}, follow_redirects=True)
+    assert b"Drivers cannot book seats on their own ride" in res.data
+
+    # Passenger 1 books 2 seats
+    login_as(client, "pax1@example.com")
+    res = client.post(f"/rides/{ride_id}/book", data={"seats_booked": 2}, follow_redirects=True)
+    assert b"Booking confirmed" in res.data
+
+    # Duplicate booking by Passenger 1 rejected
+    res = client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1}, follow_redirects=True)
+    assert b"already have a confirmed booking" in res.data
+
+    # Passenger 2 cannot overbook remaining 0 seats
+    login_as(client, "pax2@example.com")
+    res = client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1}, follow_redirects=True)
+    assert b"Not enough available seats" in res.data
+
+    with app.app_context():
+        ride = db.session.get(Ride, ride_id)
+        assert ride.available_seats == 0
+        assert Booking.query.filter_by(ride_id=ride_id, status="confirmed").count() == 1
+
+
+def test_booking_saves_selected_payment_method_and_rejects_invalid_method(client, app):
+    with app.app_context():
+        driver = create_user("payment-driver@example.com", "Driver")
+        create_user("payment-pax@example.com", "Passenger")
+        ride = create_ride(driver, total_seats=2)
+        ride_id = ride.id
+
+    login_as(client, "payment-pax@example.com")
+    invalid = client.post(
+        f"/rides/{ride_id}/book",
+        data={"seats_booked": 1, "payment_method": "card"},
+        follow_redirects=True,
+    )
+    assert b"Choose cash or UPI" in invalid.data
+
+    with app.app_context():
+        assert Booking.query.filter_by(ride_id=ride_id).count() == 0
+        assert db.session.get(Ride, ride_id).available_seats == 2
+
+    booked = client.post(
+        f"/rides/{ride_id}/book",
+        data={"seats_booked": 1, "payment_method": "upi"},
+        follow_redirects=True,
+    )
+    assert b"UPI" in booked.data
+
+    with app.app_context():
+        booking = Booking.query.filter_by(ride_id=ride_id).one()
+        assert booking.payment_method == "upi"
+
+
+def test_passenger_cancellation_releases_seats_and_logs_history(client, app):
+    with app.app_context():
+        driver = create_user("driver@example.com", "Driver One")
+        pax = create_user("pax@example.com", "Pax One")
+        ride = create_ride(driver, total_seats=3)
+        ride_id = ride.id
+
+    login_as(client, "pax@example.com")
+    client.post(f"/rides/{ride_id}/book", data={"seats_booked": 2}, follow_redirects=True)
+
+    with app.app_context():
+        booking = Booking.query.filter_by(ride_id=ride_id).first()
+        booking_id = booking.id
+        assert db.session.get(Ride, ride_id).available_seats == 1
+
+    res = client.post(
+        f"/bookings/{booking_id}/cancel",
+        data={"reason": "Plans changed"},
+        follow_redirects=True,
+    )
+    assert res.status_code == 200
+
+    with app.app_context():
+        ride = db.session.get(Ride, ride_id)
+        booking = db.session.get(Booking, booking_id)
+        cancellation = Cancellation.query.filter_by(booking_id=booking_id).first()
+        assert ride.available_seats == 3
+        assert booking.status == "cancelled"
+        assert cancellation is not None
+        assert cancellation.seats_released == 2
+        assert cancellation.cancelled_by_role == "passenger"
+        assert Notification.query.filter_by(user_id=ride.driver_id).count() >= 2
+
+
+def test_driver_cancellation_notifies_passengers(client, app):
+    with app.app_context():
+        driver = create_user("driver@example.com", "Driver")
+        pax = create_user("pax@example.com", "Passenger")
+        ride = create_ride(driver, total_seats=3)
+        ride_id = ride.id
+        pax_id = pax.id
+
+    login_as(client, "pax@example.com")
+    client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1}, follow_redirects=True)
+
+    login_as(client, "driver@example.com")
+    res = client.post(f"/rides/{ride_id}/cancel", data={"reason": "Car trouble"}, follow_redirects=True)
+    assert res.status_code == 200
+
+    with app.app_context():
+        ride = db.session.get(Ride, ride_id)
+        assert ride.status == "cancelled"
+        notif = Notification.query.filter_by(
+            user_id=pax_id, notification_type="ride_cancelled"
+        ).first()
+        assert notif is not None
+        assert "/alternatives/" in notif.action_url
+
+
+def test_cash_payment_is_pending_until_driver_confirms(client, app):
+    with app.app_context():
+        driver = create_user("cash-driver@example.com", "Cash Driver")
+        create_user("cash-pax@example.com", "Cash Passenger")
+        ride = create_ride(driver, total_seats=2)
+        ride_id = ride.id
+
+    login_as(client, "cash-pax@example.com")
+    client.post(
+        f"/rides/{ride_id}/book",
+        data={"seats_booked": 1, "payment_method": "cash"},
+        follow_redirects=True,
+    )
+
+    with app.app_context():
+        payment = Payment.query.one()
+        booking_id = payment.booking_id
+        assert payment.payment_method == "cash"
+        assert payment.payment_status == "pending"
+
+    login_as(client, "cash-pax@example.com")
+    unauthorized = client.post(
+        f"/payments/{booking_id}/cash-confirm", follow_redirects=True
+    )
+    assert b"Only the ride driver" in unauthorized.data
+
+    login_as(client, "cash-driver@example.com")
+    confirmed = client.post(
+        f"/payments/{booking_id}/cash-confirm", follow_redirects=True
+    )
+    assert b"confirmed as received" in confirmed.data
+
+    with app.app_context():
+        payment = Payment.query.one()
+        assert payment.payment_status == "paid"
+        assert payment.payment_date is not None
+
+
+def test_upi_signature_verification_marks_payment_paid(client, app):
+    app.config["RAZORPAY_KEY_SECRET"] = "test-secret"
+    with app.app_context():
+        driver = create_user("upi-driver@example.com", "UPI Driver")
+        create_user("upi-pax@example.com", "UPI Passenger")
+        ride = create_ride(driver, total_seats=2)
+        ride_id = ride.id
+
+    login_as(client, "upi-pax@example.com")
+    client.post(
+        f"/rides/{ride_id}/book",
+        data={"seats_booked": 1, "payment_method": "upi"},
+        follow_redirects=True,
+    )
+
+    with app.app_context():
+        payment = Payment.query.one()
+        booking_id = payment.booking_id
+        payment.gateway_order_id = "order_test"
+        db.session.commit()
+
+    login_as(client, "upi-pax@example.com")
+    payment_id = "pay_test"
+    signed = "order_test|pay_test"
+    signature = hmac.new(
+        b"test-secret", signed.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+    response = client.post(
+        f"/payments/{booking_id}/upi/verify",
+        json={
+            "razorpay_order_id": "order_test",
+            "razorpay_payment_id": payment_id,
+            "razorpay_signature": signature,
+        },
+    )
+    assert response.status_code == 200
+    assert response.get_json()["status"] == "paid"
+
+    duplicate = client.post(
+        f"/payments/{booking_id}/upi/verify",
+        json={
+            "razorpay_order_id": "order_test",
+            "razorpay_payment_id": payment_id,
+            "razorpay_signature": signature,
+        },
+    )
+    assert duplicate.status_code == 200
+
+    with app.app_context():
+        payment = Payment.query.one()
+        assert payment.payment_status == "paid"
+        assert payment.transaction_id == payment_id

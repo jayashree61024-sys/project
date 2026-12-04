@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Private Chat — RideLink{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-9">
+        <div class="card stat-card p-3 p-md-4 mb-3">
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
+                <div>
+                    <div class="d-flex align-items-center gap-2">
+                        <a href="{{ url_for('messages.inbox') }}" class="btn btn-sm btn-outline-secondary">
+                            <i class="bi bi-arrow-left"></i> Inbox
+                        </a>
+                        <h1 class="h5 fw-bold mb-0">{{ counterpart_name }}</h1>
+                        <span class="badge bg-success-subtle text-success">{{ counterpart_role }}</span>
+                    </div>
+                    <div class="small text-muted mt-1">
+                        Ride: <strong>{{ ride.source_name }} &rarr; {{ ride.destination_name }}</strong>
+                        ({{ ride.travel_date }} at {{ ride.departure_time.strftime('%H:%M') }}) &bull;
+                        Booking #{{ booking.id }} ({{ booking.status }})
+                    </div>
+                </div>
+                <span class="badge bg-light text-dark border py-2 px-3">
+                    <i class="bi bi-shield-lock text-success me-1"></i>Phone Number Hidden
+                </span>
+            </div>
+        </div>
+
+        <div class="card stat-card p-3 p-md-4">
+            <div id="chat-history" class="chat-history mb-3"
+                 data-booking-id="{{ booking.id }}"
+                 data-current-user-id="{{ current_user.id }}"
+                 data-last-message-id="{{ messages[-1].id if messages else 0 }}">
+                {% if messages %}
+                    {% for msg in messages %}
+                    {% set is_mine = (msg.sender_id == current_user.id) %}
+                    <div class="d-flex flex-column {% if is_mine %}align-items-end{% else %}align-items-start{% endif %}" data-message-id="{{ msg.id }}">
+                        <div class="chat-bubble {% if is_mine %}chat-bubble-mine{% else %}chat-bubble-theirs{% endif %}">
+                            <div class="small fw-semibold mb-1 d-flex justify-content-between gap-3">
+                                <span>{{ msg.sender.full_name }} ({{ 'Passenger' if msg.sender_id == booking.passenger_id else 'Driver' }})</span>
+                            </div>
+                            <div>{{ msg.content }}</div>
+                            <div class="d-flex justify-content-between align-items-center gap-3 mt-1" style="font-size: 0.72rem; opacity: 0.85;">
+                                <span>{{ msg.created_at.strftime('%b %d, %Y %H:%M UTC') }}</span>
+                                {% if not is_mine %}
+                                    {% if msg.is_reported %}
+                                    <span class="badge bg-danger-subtle text-danger">Reported</span>
+                                    {% else %}
+                                    <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none report-msg-btn"
+                                            data-message-id="{{ msg.id }}" data-bs-toggle="modal" data-bs-target="#reportModal">
+                                        <i class="bi bi-flag"></i> Report
+                                    </button>
+                                    {% endif %}
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p id="empty-chat-placeholder" class="text-center text-muted small my-4">
+                        No messages yet. Send a message to coordinate pickup details safely.
+                    </p>
+                {% endif %}
+            </div>
+
+            <div id="chat-error" class="alert alert-danger py-2 small d-none"></div>
+
+            <form id="chat-form" class="d-flex gap-2">
+                <input type="text" id="chat-input" class="form-control" maxlength="2000" placeholder="Type your private message..." required>
+                <button type="submit" class="btn btn-success px-4 fw-semibold">
+                    <i class="bi bi-send me-1"></i>Send
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Report Inappropriate Message Modal -->
+<div class="modal fade" id="reportModal" tabindex="-1" aria-labelledby="reportModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="report-form">
+                <div class="modal-header">
+                    <h2 class="modal-title h5 fw-bold" id="reportModalLabel">Report Inappropriate Message</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="report-message-id">
+                    <div class="mb-3">
+                        <label for="report-reason" class="form-label small fw-semibold">Reason for reporting</label>
+                        <select id="report-reason" class="form-select" required>
+                            <option value="">Select a reason...</option>
+                            <option value="Harassment or abusive language">Harassment or abusive language</option>
+                            <option value="Spam or solicitation">Spam or solicitation</option>
+                            <option value="Requesting off-platform payment or personal info">Requesting off-platform payment or personal info</option>
+                            <option value="Unsafe behavior">Unsafe behavior</option>
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label for="report-details" class="form-label small fw-semibold">Additional details (optional)</label>
+                        <textarea id="report-details" class="form-control" rows="2" maxlength="200"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-danger">Submit Report</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/chat.js') }}"></script>
+{% endblock %}

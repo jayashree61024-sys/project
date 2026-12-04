@@ -1,0 +1,290 @@
+# ADDITIONAL PROJECT REQUIREMENTS – MANDATORY
+
+In addition to all previously mentioned requirements, implement the following advanced features in the Web-Based Carpooling Platform.
+
+## 1. Privacy-Protected In-App Communication System
+- Develop an in-app messaging system for secure communication between drivers and passengers.
+- Allow drivers and passengers to communicate without revealing their personal phone numbers.
+- Implement private, booking-based conversations.
+- Display message timestamps and sender information.
+- Maintain message history.
+- Include unread message notifications.
+- Restrict conversations to authorized ride participants.
+- Allow users to report inappropriate messages.
+- Use Flask, SQLite, HTML, CSS, Bootstrap, and vanilla JavaScript.
+
+## 2. Automated Cancellation and Alternative Ride Allocation
+- Implement an automated booking cancellation mechanism.
+- Automatically release seats when a booking is cancelled.
+- Update ride availability in the database.
+- Notify affected passengers about cancellations.
+- Automatically search for alternative rides.
+- Recommend alternatives based on source, destination, route similarity, travel date, departure time, available seats, and price.
+- Display suitable alternative rides to passengers.
+- Allow passengers to confirm and book alternative rides.
+- Maintain cancellation history.
+- Prevent overbooking and duplicate bookings.
+
+Alternative ride allocation must require passenger confirmation rather than automatically booking another ride.
+
+## 3. Personalized Environmental Impact Dashboard
+Develop a personalized environmental impact dashboard for every registered user.
+
+Display the following statistics:
+- Total completed shared rides.
+- Total shared travel distance.
+- Estimated fuel saved in litres.
+- Estimated CO₂ emissions reduced in kilograms.
+- Monthly environmental impact.
+- Yearly environmental impact.
+- Overall environmental contribution.
+
+### Calculation methodology
+
+Use configurable assumptions for average vehicle fuel efficiency and fuel emission factors.
+
+Fuel saved:
+
+Fuel Saved = Avoided Vehicle Kilometres / Average Fuel Efficiency
+
+CO₂ Emissions Reduced:
+
+CO₂ Reduced = Fuel Saved × Fuel Emission Factor
+
+Use an initial configurable petrol emission factor of approximately 2.31 kg CO₂ per litre.
+
+Important:
+- Calculate environmental benefits using completed rides only.
+- Avoid counting the driver's vehicle as an avoided vehicle.
+- Avoid double-counting passengers and shared journeys.
+- Clearly document the calculation assumptions.
+- Display estimated values rather than claiming exact environmental savings.
+
+Use Chart.js for visualizing environmental statistics. Chart.js is permitted because it is a JavaScript charting library, not a frontend framework.
+
+## 4. Google Maps API Integration
+Integrate Google Maps into the platform for location selection, route visualization, distance calculation, and authorized live driver tracking.
+
+### Required features
+
+**A. Interactive Maps**
+- Display Google Maps on relevant pages.
+- Show pickup and drop-off locations.
+- Display route information.
+
+**B. Location Search**
+- Integrate Google Places Autocomplete.
+- Allow users to select source and destination locations.
+- Store selected location details and coordinates.
+
+**C. Route Visualization**
+- Display routes between source and destination.
+- Calculate travel distance.
+- Display estimated travel duration.
+- Use Google Maps routing services.
+
+**D. Live Driver Tracking**
+- Allow drivers to share their current location during active rides.
+- Use the browser Geolocation API to obtain coordinates.
+- Periodically update driver location through Flask backend routes.
+- Allow authorized passengers with confirmed bookings to view the driver's location.
+- Stop location sharing when the ride ends or the driver disables sharing.
+- Obtain explicit user consent before tracking.
+- Do not expose location information to unauthorized users.
+
+**E. Environmental Integration**
+- Use calculated route distances for environmental impact calculations.
+- Store completed ride distances in the database.
+- Use consistent distance units throughout the application.
+
+### Google Maps API Security
+- Use environment variables for API configuration.
+- Restrict API keys by website and API.
+- Never expose server-side API credentials.
+- Validate location updates on the backend.
+- Handle denied location permissions and unavailable GPS gracefully.
+
+## 5. Database Updates
+
+Extend the existing SQLite database models to support the additional features.
+
+Create the following tables:
+
+1. Messages – Stores private conversations between drivers and passengers.
+2. Notifications – Stores booking, cancellation, and ride notifications.
+3. RideLocations – Stores authorized driver location updates.
+4. EnvironmentalStats – Stores environmental impact calculations.
+5. Cancellations – Maintains booking cancellation records.
+
+Update existing Users, Rides, and Bookings models wherever necessary.
+
+Define proper foreign keys, relationships, constraints, and validation rules.
+
+## 6. Additional Frontend Pages
+
+Create the following pages:
+
+- messages.html – User message inbox.
+- chat.html – Private driver-passenger chat.
+- alternative_rides.html – Recommended alternative rides.
+- environmental_dashboard.html – Environmental impact dashboard.
+- live_tracking.html – Google Maps live tracking interface.
+
+Maintain the existing website design and use Bootstrap 5 for responsive layouts.
+
+## 7. Strict Technology Restrictions
+
+Use ONLY:
+- Python
+- Flask
+- Flask-SQLAlchemy
+- Flask-Login
+- SQLite
+- HTML5
+- CSS3
+- Bootstrap 5
+- Jinja2
+- Vanilla JavaScript
+- Google Maps APIs
+- Chart.js for charts
+
+DO NOT USE:
+- React
+- Angular
+- Vue.js
+- Next.js
+- Tailwind CSS
+- Node.js
+- npm
+- Any other frontend framework.
+
+## 8. Implementation and Testing Instructions
+
+- Implement every feature with working backend functionality.
+- Connect all frontend pages to the Flask backend.
+- Ensure database operations work correctly.
+- Implement secure authentication and role-based authorization.
+- Validate all user inputs.
+- Handle errors and edge cases.
+- Test booking cancellation and alternative ride recommendations.
+- Test private messaging and access restrictions.
+- Verify environmental calculations.
+- Test Google Maps integration and location permissions.
+- Ensure the website works on desktop and mobile devices.
+
+Do not provide static mockups or non-functional demonstrations in place of actual features.
+
+**FINAL REQUIREMENT:** The completed project must integrate all the original carpooling features with these four advanced functionalities: privacy-protected communication, automated cancellation and alternative ride allocation, personalized environmental impact monitoring, and Google Maps-based route visualization and live driver tracking.
+
+
+# ADDITIONAL MODULES – GPS TRACKING AND PAYMENT MANAGEMENT
+
+## Module 12: Google Maps API Integration
+- Integrate Google Maps API into the existing carpooling platform.
+- Display interactive maps.
+- Allow users to select pickup and destination locations.
+- Implement Google Places Autocomplete.
+- Display routes between pickup and destination.
+- Calculate travel distance and estimated duration.
+- Store route coordinates and distance in the database.
+
+## Module 13: GPS-Based Real-Time Driver Tracking
+
+### Driver Functionality
+- Allow drivers to start and stop GPS tracking.
+- Obtain driver coordinates using the browser Geolocation API.
+- Update driver location periodically.
+- Display the driver's current location on Google Maps.
+- Automatically stop tracking when the ride is completed.
+- Obtain driver permission before sharing location.
+
+### Passenger Functionality
+- Provide a Track Driver option in the passenger dashboard.
+- Allow only passengers with confirmed bookings to track their driver.
+- Display the driver's live location on Google Maps.
+- Display pickup and destination markers.
+- Show the last updated location.
+- Update the map without refreshing the page.
+
+### Security
+- Restrict location access to authorized ride participants.
+- Do not expose location coordinates publicly.
+- Handle GPS permission denial.
+- Stop location sharing after ride completion.
+
+## Module 14: Payment Management System
+
+Implement two payment options: Cash and UPI.
+
+### A. Cash Payment
+- Allow passengers to select Cash during booking.
+- Display the total booking amount.
+- Set payment status to Pending.
+- Allow drivers to confirm cash received.
+- Update payment status to Paid after driver confirmation.
+- Maintain payment history.
+
+### B. UPI Payment
+- Integrate Razorpay or another supported payment gateway with UPI support.
+- Allow passengers to pay through UPI.
+- Generate payment orders through the Flask backend.
+- Verify payment transactions on the server.
+- Update payment status after successful verification.
+- Store transaction IDs.
+- Handle failed and cancelled transactions.
+- Generate payment confirmation receipts.
+
+### C. Payment Security
+- Store API credentials in environment variables.
+- Never expose secret keys in frontend code.
+- Verify payment signatures on the backend.
+- Prevent duplicate transactions.
+- Never store UPI PINs or banking passwords.
+
+## Database Modifications
+
+Extend existing database models without creating duplicate tables.
+
+Add a Payment model containing:
+- id
+- booking_id
+- passenger_id
+- driver_id
+- amount
+- payment_method
+- payment_status
+- transaction_id
+- gateway_order_id
+- payment_date
+- created_at
+
+Reuse the existing RideLocations model for GPS tracking if available.
+
+## Additional Frontend Pages
+
+Create or update:
+- live_tracking.html
+- payment.html
+- payment_success.html
+- payment_history.html
+
+Update:
+- driver_dashboard.html
+- passenger_dashboard.html
+- ride_details.html
+- my_bookings.html
+
+## Final Development Instructions
+
+- Integrate these modules into the existing Flask application.
+- Do not create a new project.
+- Do not remove existing functionality.
+- Use Python, Flask, SQLite, HTML5, CSS3, Bootstrap 5, Jinja2, and vanilla JavaScript.
+- Use Google Maps APIs for maps and tracking.
+- Use secure payment gateway integration for UPI.
+- Maintain compatibility with existing database models.
+- Implement complete backend routes and frontend functionality.
+- Test all features before completion.
+- Ensure all existing automated tests continue to pass.
+
+The final application must support Google Maps integration, GPS-based live driver tracking, Cash payments, and secure UPI payments.

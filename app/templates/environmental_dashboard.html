@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}Environmental Impact Dashboard — RideLink{% endblock %}
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1"><i class="bi bi-leaf me-2 text-success"></i>Personalized Environmental Impact Dashboard</h1>
+        <p class="small text-muted mb-0">
+            Estimated environmental benefits calculated strictly from your <strong>completed</strong> shared rides.
+        </p>
+    </div>
+    <form method="get" action="{{ url_for('environmental.dashboard') }}" class="d-flex align-items-center gap-2">
+        <label for="year-select" class="small fw-semibold text-nowrap">Impact Year:</label>
+        <select id="year-select" name="year" class="form-select form-select-sm" onchange="this.form.submit()">
+            {% for yr in summary.available_years %}
+            <option value="{{ yr }}" {% if yr == summary.selected_year %}selected{% endif %}>{{ yr }}</option>
+            {% endfor %}
+        </select>
+    </form>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-lg-3">
+        <div class="card stat-card p-3 h-100">
+            <div class="small text-muted">Total Completed Shared Rides</div>
+            <div class="fs-2 fw-bold text-success mt-1">{{ summary.totals.completed_rides }}</div>
+            <div class="small text-muted">Completed trips only</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="card stat-card p-3 h-100">
+            <div class="small text-muted">Total Shared Travel Distance</div>
+            <div class="fs-2 fw-bold text-primary mt-1">{{ "%.1f"|format(summary.totals.shared_distance_km) }} <span class="fs-6">km</span></div>
+            <div class="small text-muted">OpenStreetMap / OSRM route distance</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="card stat-card p-3 h-100">
+            <div class="small text-muted">Estimated Fuel Saved</div>
+            <div class="fs-2 fw-bold text-warning-emphasis mt-1">{{ "%.2f"|format(summary.totals.estimated_fuel_saved_l) }} <span class="fs-6">L</span></div>
+            <div class="small text-muted">Estimated litres saved</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="card stat-card p-3 h-100">
+            <div class="small text-muted">Estimated CO&#8322; Reduced</div>
+            <div class="fs-2 fw-bold text-success mt-1">{{ "%.2f"|format(summary.totals.estimated_co2_reduced_kg) }} <span class="fs-6">kg</span></div>
+            <div class="small text-muted">Estimated emissions avoided</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="card stat-card p-3 p-md-4 h-100">
+            <h2 class="h6 fw-bold mb-3">Monthly Environmental Impact ({{ summary.selected_year }})</h2>
+            <div class="chart-container">
+                <canvas id="monthlyImpactChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card stat-card p-3 p-md-4 h-100">
+            <h2 class="h6 fw-bold mb-3">Yearly Environmental Impact</h2>
+            <div class="chart-container">
+                <canvas id="yearlyImpactChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-7">
+        <div class="card stat-card p-3 p-md-4 h-100">
+            <h2 class="h6 fw-bold mb-3">Overall Cumulative CO&#8322; Contribution (kg)</h2>
+            <div class="chart-container">
+                <canvas id="overallImpactChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card stat-card p-3 p-md-4 h-100 bg-light">
+            <h2 class="h6 fw-bold mb-2"><i class="bi bi-calculator me-1 text-success"></i>Calculation Methodology & Assumptions</h2>
+            <p class="small text-muted mb-2">
+                All metrics shown are <strong>estimated values</strong>, not exact tailpipe measurements, based on configurable fleet assumptions:
+            </p>
+            <ul class="small mb-3">
+                <li><strong>Fuel Saved (L)</strong> = Avoided Vehicle Kilometres / Average Fuel Efficiency (<code>{{ summary.assumptions.avg_fuel_efficiency_km_per_l }} km/L</code>)</li>
+                <li><strong>CO&#8322; Reduced (kg)</strong> = Estimated Fuel Saved (L) &times; Fuel Emission Factor (<code>{{ summary.assumptions.fuel_emission_factor_kg_per_l }} kg CO&#8322;/L</code>)</li>
+                <li><strong>Completed Rides Only:</strong> Scheduled, active, and cancelled rides are excluded.</li>
+                <li><strong>No Driver Double-Counting:</strong> The driver's own vehicle is never counted as an avoided vehicle. Each completed passenger booking represents one avoided solo vehicle trip along the stored route distance.</li>
+            </ul>
+            <div class="small text-muted border-top pt-2">
+                <strong>Your Contribution Split (Estimated CO&#8322;):</strong>
+                As Passenger: <strong>{{ "%.2f"|format(summary.overall.role_split.passenger) }} kg</strong> &bull;
+                Facilitated as Driver: <strong>{{ "%.2f"|format(summary.overall.role_split.driver) }} kg</strong>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card stat-card p-3 p-md-4">
+    <h2 class="h6 fw-bold mb-3">Completed Rides Environmental Log</h2>
+    {% if summary.recent_stats %}
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Completed Date</th>
+                    <th>Route</th>
+                    <th>Role</th>
+                    <th>Route Distance</th>
+                    <th>Avoided Vehicle km</th>
+                    <th>Est. Fuel Saved</th>
+                    <th>Est. CO&#8322; Reduced</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in summary.recent_stats %}
+                <tr>
+                    <td>{{ s.ride_completed_at.strftime('%Y-%m-%d') }}</td>
+                    <td>{{ s.ride.source_name }} &rarr; {{ s.ride.destination_name }}</td>
+                    <td><span class="badge bg-success-subtle text-success">{{ s.participation_role|title }}</span></td>
+                    <td>{{ "%.2f"|format(s.shared_distance_km) }} km</td>
+                    <td>{{ "%.2f"|format(s.avoided_vehicle_km) }} km</td>
+                    <td>{{ "%.2f"|format(s.estimated_fuel_saved_l) }} L</td>
+                    <td class="fw-semibold text-success">{{ "%.2f"|format(s.estimated_co2_reduced_kg) }} kg</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="small text-muted mb-0">Complete a shared ride to see your personalized environmental savings here.</p>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script id="env-chart-data" type="application/json">
+{{ {
+    "monthly": summary.monthly,
+    "yearly": summary.yearly,
+    "overall": summary.overall
+}|tojson }}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" crossorigin="anonymous"></script>
+<script src="{{ url_for('static', filename='js/environmental_charts.js') }}"></script>
+{% endblock %}

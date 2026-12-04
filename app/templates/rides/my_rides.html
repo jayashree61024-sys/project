@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}My Rides & Bookings — RideLink{% endblock %}
+{% block content %}
+<h1 class="h3 fw-bold mb-4"><i class="bi bi-journal-check me-2 text-success"></i>My Rides & Bookings</h1>
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card stat-card p-3 p-md-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 fw-bold mb-0">My Bookings (Passenger)</h2>
+                <a href="{{ url_for('rides.search') }}" class="btn btn-sm btn-outline-success">Find Ride</a>
+            </div>
+            {% if passenger_bookings %}
+            <div class="list-group list-group-flush">
+                {% for b in passenger_bookings %}
+                <div class="list-group-item px-0">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <div class="fw-bold">{{ b.ride.source_name }} &rarr; {{ b.ride.destination_name }}</div>
+                            <div class="small text-muted">
+                                {{ b.ride.travel_date }} {{ b.ride.departure_time.strftime('%H:%M') }} &bull;
+                                {{ b.seats_booked }} seat(s) &bull; ${{ "%.2f"|format(b.total_price) }} &bull;
+                                {{ b.payment_method|upper }}
+                            </div>
+                        </div>
+                        <span class="badge {% if b.status == 'confirmed' %}bg-success{% elif b.status == 'completed' %}bg-secondary{% else %}bg-danger{% endif %}">
+                            {{ b.status }}
+                        </span>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 mt-2">
+                        <a href="{{ url_for('rides.ride_detail', ride_id=b.ride_id) }}" class="btn btn-sm btn-outline-secondary">Details</a>
+                        <a href="{{ url_for('payments.payment_page', booking_id=b.id) }}" class="btn btn-sm btn-outline-primary">Payment</a>
+                        <a href="{{ url_for('messages.chat', booking_id=b.id) }}" class="btn btn-sm btn-outline-success">Chat</a>
+                        {% if b.ride.status == 'active' and b.status == 'confirmed' %}
+                        <a href="{{ url_for('tracking.live_tracking_page', ride_id=b.ride_id) }}" class="btn btn-sm btn-outline-primary">
+                            <i class="bi bi-geo-alt me-1"></i>Track Driver
+                        </a>
+                        {% endif %}
+                        {% if b.status == 'cancelled' and cancellation_by_booking.get(b.id) %}
+                        <a href="{{ url_for('bookings.alternative_rides', cancellation_id=cancellation_by_booking[b.id].id) }}" class="btn btn-sm btn-warning text-dark">
+                            View Alternatives
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="text-muted small mb-0">You have not booked any rides yet.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card stat-card p-3 p-md-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 fw-bold mb-0">Rides I'm Offering (Driver)</h2>
+                <a href="{{ url_for('rides.create_ride') }}" class="btn btn-sm btn-success">Offer Ride</a>
+            </div>
+            {% if driven_rides %}
+            <div class="list-group list-group-flush">
+                {% for ride in driven_rides %}
+                <div class="list-group-item px-0">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <div class="fw-bold">{{ ride.source_name }} &rarr; {{ ride.destination_name }}</div>
+                            <div class="small text-muted">
+                                {{ ride.travel_date }} {{ ride.departure_time.strftime('%H:%M') }} &bull;
+                                {{ ride.available_seats }}/{{ ride.total_seats }} seats free &bull;
+                                {{ "%.1f"|format(ride.distance_km) }} km
+                            </div>
+                        </div>
+                        <span class="badge {% if ride.status == 'scheduled' %}bg-primary{% elif ride.status == 'active' %}bg-success{% elif ride.status == 'completed' %}bg-secondary{% else %}bg-danger{% endif %}">
+                            {{ ride.status }}
+                        </span>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 mt-2">
+                        <a href="{{ url_for('rides.ride_detail', ride_id=ride.id) }}" class="btn btn-sm btn-outline-secondary">Manage Ride</a>
+                        {% if ride.status == 'active' %}
+                        <a href="{{ url_for('tracking.live_tracking_page', ride_id=ride.id) }}" class="btn btn-sm btn-outline-primary">Live Tracking</a>
+                        {% endif %}
+                    </div>
+                    {% if ride.status == 'active' %}
+                    {% set latest_location = ride.locations.first() %}
+                    <div class="mt-3 p-3 rounded bg-light border">
+                        <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+                            <span class="fw-semibold">Live GPS</span>
+                            {% if ride.is_tracking_enabled %}
+                            <span class="badge bg-success">Sharing active</span>
+                            {% elif ride.tracking_consent_at %}
+                            <span class="badge bg-secondary">Sharing stopped</span>
+                            {% else %}
+                            <span class="badge bg-secondary">Not started</span>
+                            {% endif %}
+                        </div>
+                        <div class="small text-muted mb-2">
+                            Last location update:
+                            {% if latest_location and ride.is_tracking_enabled %}
+                            {{ latest_location.recorded_at.strftime('%Y-%m-%d %H:%M:%S UTC') }}
+                            {% else %}
+                            —
+                            {% endif %}
+                        </div>
+                        {% if ride.is_tracking_enabled %}
+                        <div class="d-flex flex-wrap gap-2">
+                            <a href="{{ url_for('tracking.live_tracking_page', ride_id=ride.id) }}" class="btn btn-sm btn-outline-primary">
+                                View Live Map
+                            </a>
+                            <form method="post" action="{{ url_for('tracking.stop_tracking_from_dashboard', ride_id=ride.id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">
+                                    <i class="bi bi-stop-circle me-1"></i>Stop Live Tracking
+                                </button>
+                            </form>
+                        </div>
+                        {% else %}
+                        <form method="post" action="{{ url_for('tracking.start_tracking_from_dashboard', ride_id=ride.id) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <div class="form-check mb-2">
+                                <input class="form-check-input" type="checkbox" id="tracking-consent-{{ ride.id }}" name="consent" value="yes" required>
+                                <label class="form-check-label small" for="tracking-consent-{{ ride.id }}">
+                                    I consent to share my live location with confirmed passengers.
+                                </label>
+                            </div>
+                            <button type="submit" class="btn btn-sm btn-success">
+                                <i class="bi bi-broadcast me-1"></i>Start Live Tracking
+                            </button>
+                        </form>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="text-muted small mb-0">You haven't published any rides yet.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{% if cancellations %}
+<div class="card stat-card p-3 p-md-4 mt-4">
+    <h2 class="h5 fw-bold mb-3">Cancellation History</h2>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Route</th>
+                    <th>Cancelled By</th>
+                    <th>Seats</th>
+                    <th>Reason</th>
+                    <th>Alternative Status</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in cancellations %}
+                <tr>
+                    <td>{{ c.ride.source_name }} &rarr; {{ c.ride.destination_name }}</td>
+                    <td>{{ c.cancelled_by_role|title }}</td>
+                    <td>{{ c.seats_released }}</td>
+                    <td>{{ c.reason or '-' }}</td>
+                    <td><span class="badge bg-light text-dark border">{{ c.alternative_status|replace('_', ' ')|title }}</span></td>
+                    <td>
+                        <a href="{{ url_for('bookings.alternative_rides', cancellation_id=c.id) }}" class="btn btn-sm btn-outline-primary">Open</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

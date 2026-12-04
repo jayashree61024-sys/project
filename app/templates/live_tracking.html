@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Live Driver Tracking — RideLink{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+        <h1 class="h3 fw-bold mb-1"><i class="bi bi-geo-alt-fill me-2 text-success"></i>Live Ride Tracking</h1>
+        <p class="small text-muted mb-0">
+            {{ ride.source_name }} &rarr; {{ ride.destination_name }} ({{ ride.travel_date }} &bull; {{ ride.departure_time.strftime('%H:%M') }})
+        </p>
+    </div>
+    <a href="{{ url_for('rides.ride_detail', ride_id=ride.id) }}" class="btn btn-sm btn-outline-secondary">Back to Ride Details</a>
+</div>
+
+<div id="tracking-alert" class="alert alert-warning d-none"></div>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card stat-card p-3">
+            <div id="live-tracking-map" class="map-canvas-lg"
+                 data-ride-id="{{ ride.id }}"
+                 data-is-driver="{{ 'true' if is_driver else 'false' }}"
+                 data-ride-status="{{ ride.status }}"
+                 data-tracking-enabled="{{ 'true' if ride.is_tracking_enabled else 'false' }}"
+                 data-tracking-started="{{ 'true' if ride.tracking_consent_at else 'false' }}"
+                 data-src-lat="{{ ride.source_lat }}"
+                 data-src-lng="{{ ride.source_lng }}"
+                 data-dst-lat="{{ ride.destination_lat }}"
+                 data-dst-lng="{{ ride.destination_lng }}">
+                <span class="map-loading-message">Loading OpenStreetMap...</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card stat-card p-4 mb-3">
+            <h2 class="h5 fw-bold mb-3">Tracking Status</h2>
+            <div class="mb-2">
+                <strong>Ride Status:</strong>
+                <span id="ride-status-badge" class="badge bg-primary text-uppercase">{{ ride.status }}</span>
+            </div>
+            <div class="mb-3">
+                <strong>Live Sharing:</strong>
+                <span id="sharing-status-badge" class="badge {% if ride.is_tracking_enabled %}bg-success{% else %}bg-secondary{% endif %}">
+                    {% if ride.is_tracking_enabled %}Active{% else %}Inactive{% endif %}
+                </span>
+            </div>
+            <div class="alert alert-light border py-2 small" id="tracking-status-message" role="status">
+                {% if ride.status == 'completed' %}
+                Ride completed.
+                {% elif ride.status == 'cancelled' %}
+                Ride cancelled.
+                {% elif ride.is_tracking_enabled %}
+                Waiting for driver's GPS location.
+                {% elif ride.tracking_consent_at %}
+                Driver has stopped sharing location.
+                {% else %}
+                Driver has not started tracking.
+                {% endif %}
+            </div>
+            <div class="small text-muted border-top pt-2">
+                <div><strong>Vehicle location:</strong> Displayed on the map</div>
+                <div><strong>Last location update:</strong> <span id="latest-time">—</span></div>
+            </div>
+        </div>
+
+        {% if is_driver %}
+        <div class="card stat-card p-4">
+            <h2 class="h5 fw-bold mb-2">Driver Location Controls</h2>
+            {% if ride.status == 'active' %}
+            <p class="small text-muted">
+                Location sharing is opt-in. Your live position is shared only with confirmed passengers and cleared when sharing stops or the ride ends.
+                Live GPS requires HTTPS outside localhost.
+            </p>
+            <div class="form-check mb-3">
+                <input class="form-check-input" type="checkbox" id="tracking-consent-checkbox" {% if ride.is_tracking_enabled %}checked{% endif %}>
+                <label class="form-check-label small" for="tracking-consent-checkbox">
+                    I consent to share my live location with confirmed passengers for this active ride.
+                </label>
+            </div>
+            <div class="d-grid gap-2">
+                <button type="button" id="start-sharing-btn" class="btn btn-success">
+                    <i class="bi bi-broadcast me-1"></i>Start Live Tracking
+                </button>
+                <button type="button" id="stop-sharing-btn" class="btn btn-outline-danger">
+                    <i class="bi bi-stop-circle me-1"></i>Stop Live Tracking
+                </button>
+            </div>
+            {% else %}
+            <p class="small text-muted mb-0">
+                Ride status is currently <strong>{{ ride.status }}</strong>. Start the ride from <a href="{{ url_for('rides.ride_detail', ride_id=ride.id) }}">Ride Details</a> to enable live GPS sharing.
+            </p>
+            {% endif %}
+        </div>
+        {% else %}
+        <div class="card stat-card p-4">
+            <h2 class="h5 fw-bold mb-2">Authorized Passenger View</h2>
+            <p class="small text-muted mb-0">
+                You are viewing authorized live location updates for your confirmed booking. Tracking automatically ends when the driver pauses sharing or completes the ride.
+            </p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/tracking.js') }}"></script>
+{% endblock %}

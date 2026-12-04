@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Alternative Rides — RideLink{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <h1 class="h3 fw-bold mb-0"><i class="bi bi-arrow-repeat me-2 text-success"></i>Recommended Alternative Rides</h1>
+    <a href="{{ url_for('rides.my_rides') }}" class="btn btn-sm btn-outline-secondary">Back to My Rides</a>
+</div>
+
+<div class="card stat-card p-3 p-md-4 mb-4 border-start border-4 border-warning">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+        <div>
+            <span class="badge bg-warning text-dark mb-2">Cancelled Booking Summary</span>
+            <h2 class="h5 fw-bold mb-1">{{ cancellation.ride.source_name }} &rarr; {{ cancellation.ride.destination_name }}</h2>
+            <p class="small text-muted mb-0">
+                Original Date: <strong>{{ cancellation.ride.travel_date }}</strong> at <strong>{{ cancellation.ride.departure_time.strftime('%H:%M') }}</strong> &bull;
+                Seats Needed: <strong>{{ cancellation.seats_released }}</strong> &bull;
+                Original Price: <strong>${{ "%.2f"|format(cancellation.ride.price_per_seat) }}/seat</strong> &bull;
+                Cancelled by: <strong>{{ cancellation.cancelled_by_role|title }}</strong>
+            </p>
+        </div>
+        <span class="badge bg-light text-dark border">Status: {{ cancellation.alternative_status|replace('_', ' ')|title }}</span>
+    </div>
+</div>
+
+{% if cancellation.alternative_status == 'confirmed' and cancellation.replacement_booking %}
+<div class="alert alert-success">
+    <h3 class="h6 fw-bold mb-1"><i class="bi bi-check-circle me-1"></i>Alternative Ride Confirmed!</h3>
+    <p class="small mb-2">
+        You confirmed <strong>{{ cancellation.replacement_booking.ride.source_name }} &rarr; {{ cancellation.replacement_booking.ride.destination_name }}</strong>
+        on {{ cancellation.replacement_booking.ride.travel_date }} at {{ cancellation.replacement_booking.ride.departure_time.strftime('%H:%M') }}.
+    </p>
+    <a href="{{ url_for('rides.ride_detail', ride_id=cancellation.replacement_booking.ride_id) }}" class="btn btn-sm btn-success">View Confirmed Ride</a>
+</div>
+
+{% elif cancellation.alternative_status == 'declined' %}
+<div class="alert alert-secondary">
+    You chose not to select an alternative ride for this cancellation. You can still <a href="{{ url_for('rides.search') }}">search all rides</a> anytime.
+</div>
+
+{% elif alternatives %}
+<div class="alert alert-info small">
+    <i class="bi bi-info-circle me-1"></i>
+    <strong>Passenger Confirmation Required:</strong> Review the matching rides below (ranked by route similarity, date, departure time, available seats, and price) and click <strong>Confirm & Book Alternative</strong> to book.
+</div>
+
+<div class="row g-3 mb-4">
+    {% for item in alternatives %}
+    {% set alt = item.ride %}
+    <div class="col-md-6">
+        <div class="card stat-card h-100 p-3 p-md-4">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="badge bg-success">{{ item.score }}% Match</span>
+                <span class="fw-bold text-success fs-5">${{ "%.2f"|format(alt.price_per_seat) }}<span class="fs-6 text-muted fw-normal">/seat</span></span>
+            </div>
+            <h3 class="h6 fw-bold mb-1">{{ alt.source_name }}</h3>
+            <div class="text-muted small mb-1"><i class="bi bi-arrow-down"></i></div>
+            <h3 class="h6 fw-bold mb-3">{{ alt.destination_name }}</h3>
+
+            <div class="row g-2 small text-muted mb-3">
+                <div class="col-6"><i class="bi bi-calendar3 me-1"></i>{{ alt.travel_date }} {{ alt.departure_time.strftime('%H:%M') }}</div>
+                <div class="col-6"><i class="bi bi-people me-1"></i>{{ alt.available_seats }} seats available</div>
+                <div class="col-6"><i class="bi bi-signpost-2 me-1"></i>Route similarity: {{ item.route_similarity_pct }}%</div>
+                <div class="col-6"><i class="bi bi-clock me-1"></i>Time delta: {{ item.time_diff_minutes }} min</div>
+                <div class="col-12"><i class="bi bi-geo me-1"></i>Pickup offset: {{ item.source_offset_km }} km &bull; Drop-off offset: {{ item.destination_offset_km }} km</div>
+                <div class="col-12"><i class="bi bi-person me-1"></i>Driver: {{ alt.driver.full_name }}</div>
+            </div>
+
+            <form method="post" action="{{ url_for('bookings.confirm_alternative', cancellation_id=cancellation.id) }}" class="mt-auto">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="target_ride_id" value="{{ alt.id }}">
+                <label for="payment_method-{{ alt.id }}" class="form-label small">Payment Method</label>
+                <select class="form-select form-select-sm mb-2" id="payment_method-{{ alt.id }}" name="payment_method" required>
+                    <option value="cash">Cash</option>
+                    <option value="upi">UPI</option>
+                </select>
+                <div class="form-text mb-2">Pay the driver directly; RideLink does not process payments.</div>
+                <button type="submit" class="btn btn-success w-100 fw-semibold">
+                    <i class="bi bi-check2-circle me-1"></i>Confirm & Book Alternative ({{ cancellation.seats_released }} seat{{ 's' if cancellation.seats_released > 1 else '' }})
+                </button>
+            </form>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<form method="post" action="{{ url_for('bookings.decline_alternative', cancellation_id=cancellation.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-outline-secondary btn-sm">No Thanks, Dismiss Recommendations</button>
+</form>
+
+{% else %}
+<div class="card stat-card p-5 text-center text-muted">
+    <i class="bi bi-search fs-1 text-success mb-2"></i>
+    <h3 class="h6 fw-bold">No Matching Alternative Rides Found</h3>
+    <p class="small mb-3">There are currently no scheduled rides matching your route, date window, and {{ cancellation.seats_released }} seat requirement.</p>
+    <a href="{{ url_for('rides.search') }}" class="btn btn-success btn-sm">Browse All Available Rides</a>
+</div>
+{% endif %}
+{% endblock %}

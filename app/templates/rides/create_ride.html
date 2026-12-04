@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Offer a Ride — RideLink{% endblock %}
+{% block content %}
+<h1 class="h3 fw-bold mb-3"><i class="bi bi-plus-circle me-2 text-success"></i>Offer a New Carpool Ride</h1>
+
+<div id="maps-error-banner" class="alert alert-warning d-none"></div>
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card stat-card p-4">
+            <form method="post" action="{{ url_for('rides.create_ride') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" id="source_place_id" name="source_place_id">
+                <input type="hidden" id="destination_place_id" name="destination_place_id">
+                <input type="hidden" id="encoded_polyline" name="encoded_polyline">
+                <input type="hidden" id="source_lat" name="source_lat">
+                <input type="hidden" id="source_lng" name="source_lng">
+                <input type="hidden" id="destination_lat" name="destination_lat">
+                <input type="hidden" id="destination_lng" name="destination_lng">
+
+                <div class="mb-3">
+                    <label for="source_name" class="form-label fw-semibold">Pickup Location *</label>
+                    <input type="text" class="form-control" id="source_name" name="source_name" placeholder="Search a pickup area, street, or landmark" required autocomplete="off">
+                </div>
+
+                <div class="mb-3">
+                    <label for="destination_name" class="form-label fw-semibold">Drop-off Location *</label>
+                    <input type="text" class="form-control" id="destination_name" name="destination_name" placeholder="Search a destination area, street, or landmark" required autocomplete="off">
+                </div>
+
+                <div id="route-summary" class="alert alert-success py-2 small d-none"></div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label for="travel_date" class="form-label fw-semibold">Travel Date *</label>
+                        <input type="date" class="form-control" id="travel_date" name="travel_date" min="{{ today }}" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="departure_time" class="form-label fw-semibold">Departure Time *</label>
+                        <input type="time" class="form-control" id="departure_time" name="departure_time" required>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label for="total_seats" class="form-label fw-semibold">Available Seats *</label>
+                        <input type="number" class="form-control" id="total_seats" name="total_seats" min="1" max="8" value="3" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="price_per_seat" class="form-label fw-semibold">Price per Seat ($) *</label>
+                        <input type="number" class="form-control" id="price_per_seat" name="price_per_seat" min="0" step="0.50" value="10.00" required>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label for="distance_km" class="form-label fw-semibold">Route Distance (km) *</label>
+                        <input type="number" class="form-control" id="distance_km" name="distance_km" min="0.1" step="0.01" placeholder="Approximate distance" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="duration_minutes" class="form-label fw-semibold">Est. Duration (min) *</label>
+                        <input type="number" class="form-control" id="duration_minutes" name="duration_minutes" min="1" placeholder="Approximate duration" required>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label for="notes" class="form-label fw-semibold">Ride Notes (optional)</label>
+                    <textarea class="form-control" id="notes" name="notes" rows="2" maxlength="500" placeholder="Luggage space, pickup landmark, etc."></textarea>
+                </div>
+
+                <button type="submit" class="btn btn-success w-100 fw-semibold">Publish Ride</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-6 map-column">
+        <div class="card stat-card p-3 h-100 map-panel">
+            <h2 class="h6 fw-bold mb-2">Interactive Route Preview</h2>
+            <div class="d-flex flex-wrap gap-2 mb-2" role="group" aria-label="Choose map selection type">
+                <button type="button" id="select-pickup-map" class="btn btn-sm btn-success active">
+                    <i class="bi bi-geo-alt-fill me-1"></i>Select Pickup on Map
+                </button>
+                <button type="button" id="select-destination-map" class="btn btn-sm btn-outline-danger">
+                    <i class="bi bi-geo-alt me-1"></i>Select Drop-off on Map
+                </button>
+            </div>
+            <p class="form-text mb-2">Select a location above, then click the map. You can also drag either marker.</p>
+            <div id="create-ride-map" class="map-canvas-lg"
+                 role="application"
+                 aria-label="Interactive route map">
+                <span class="map-loading-message">Loading OpenStreetMap...</span>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/maps.js') }}"></script>
+<script>window.addEventListener("DOMContentLoaded", window.initCreateRideMap);</script>
+{% endblock %}

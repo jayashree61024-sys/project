@@ -1,0 +1,98 @@
+:root {
+    --RideLink-primary: #146c43;
+    --RideLink-primary-dark: #0f5132;
+    --RideLink-accent: #0d6efd;
+    --RideLink-bg: #f5f7f6;
+}
+
+body {
+    background-color: var(--RideLink-bg);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+main {
+    flex: 1 0 auto;
+}
+
+.navbar-brand {
+    font-weight: 700;
+    letter-spacing: 0.3px;
+}
+
+.hero-banner {
+    background: linear-gradient(135deg, #0f5132 0%, #198754 60%, #20c997 100%);
+    color: #ffffff;
+    border-radius: 1rem;
+}
+
+.map-canvas {
+    width: 100%;
+    height: 360px;
+    border-radius: 0.75rem;
+    border: 1px solid #dee2e6;
+    background-color: #e9ecef;
+}
+
+.map-canvas-lg {
+    width: 100%;
+    height: 460px;
+    border-radius: 0.75rem;
+    border: 1px solid #dee2e6;
+    background-color: #e9ecef;
+}
+
+.chat-history {
+    height: 420px;
+    overflow-y: auto;
+    background-color: #f8f9fa;
+    border: 1px solid #dee2e6;
+    border-radius: 0.75rem;
+    padding: 1rem;
+}
+
+.chat-bubble {
+    max-width: 78%;
+    padding: 0.65rem 0.9rem;
+    border-radius: 0.85rem;
+    margin-bottom: 0.75rem;
+    word-wrap: break-word;
+}
+
+.chat-bubble-mine {
+    background-color: #198754;
+    color: #ffffff;
+    margin-left: auto;
+    border-bottom-right-radius: 0.2rem;
+}
+
+.chat-bubble-theirs {
+    background-color: #ffffff;
+    color: #212529;
+    border: 1px solid #dee2e6;
+    margin-right: auto;
+    border-bottom-left-radius: 0.2rem;
+}
+
+.stat-card {
+    border: none;
+    border-radius: 0.85rem;
+    box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.06);
+}
+
+.chart-container {
+    position: relative;
+    height: 300px;
+    width: 100%;
+}
+
+@media (max-width: 576px) {
+    .chat-bubble {
+        max-width: 90%;
+    }
+    .map-canvas,
+    .map-canvas-lg {
+        height: 300px;
+    }
+}

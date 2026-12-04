@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Messages Inbox — RideLink{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1 class="h3 fw-bold mb-1"><i class="bi bi-chat-dots me-2 text-success"></i>Messages Inbox</h1>
+        <p class="small text-muted mb-0">
+            <i class="bi bi-shield-check text-success me-1"></i>
+            Privacy-protected booking conversations. Phone numbers are never shared.
+        </p>
+    </div>
+</div>
+
+{% if threads %}
+<div class="list-group shadow-sm">
+    {% for t in threads %}
+    <a href="{{ url_for('messages.chat', booking_id=t.booking.id) }}" class="list-group-item list-group-item-action p-3">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="fw-bold">{{ t.counterpart_name }}</span>
+                    <span class="badge bg-secondary-subtle text-dark">{{ t.counterpart_role }}</span>
+                    {% if t.unread_count > 0 %}
+                    <span class="badge rounded-pill bg-success">{{ t.unread_count }} unread</span>
+                    {% endif %}
+                </div>
+                <div class="small text-success fw-semibold mt-1">
+                    {{ t.ride.source_name }} &rarr; {{ t.ride.destination_name }}
+                    <span class="text-muted fw-normal">({{ t.ride.travel_date }} &bull; {{ t.ride.departure_time.strftime('%H:%M') }})</span>
+                </div>
+                {% if t.last_message %}
+                <p class="small text-muted mb-0 mt-1 text-truncate" style="max-width: 600px;">
+                    {{ t.last_message.content }}
+                </p>
+                {% else %}
+                <p class="small text-muted fst-italic mb-0 mt-1">No messages yet. Start the conversation.</p>
+                {% endif %}
+            </div>
+            <div class="text-end small text-muted text-nowrap">
+                {% if t.last_message %}
+                <div>{{ t.last_message.created_at.strftime('%b %d, %H:%M') }}</div>
+                {% endif %}
+                <span class="badge bg-light text-dark border mt-1">Booking #{{ t.booking.id }}</span>
+            </div>
+        </div>
+    </a>
+    {% endfor %}
+</div>
+{% else %}
+<div class="card stat-card p-5 text-center text-muted">
+    <i class="bi bi-chat-square-text fs-1 text-success mb-2"></i>
+    <p class="mb-2">You have no booking conversations yet.</p>
+    <a href="{{ url_for('rides.search') }}" class="btn btn-outline-success btn-sm">Find a Ride to Connect</a>
+</div>
+{% endif %}
+{% endblock %}
