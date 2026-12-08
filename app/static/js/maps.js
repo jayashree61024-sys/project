@@ -13,6 +13,17 @@
         });
     }
 
+    function locationMarkerIcon(kind) {
+        const isPickup = kind === "source";
+        return L.divIcon({
+            className: `ride-location-marker ${isPickup ? "ride-location-marker-pickup" : "ride-location-marker-dropoff"}`,
+            html: `<span><b>${isPickup ? "P" : "D"}</b></span>`,
+            iconSize: [32, 38],
+            iconAnchor: [16, 34],
+            popupAnchor: [0, -32],
+        });
+    }
+
     function initializeMap(mapEl, zoom) {
         if (!mapEl || typeof L === "undefined") return null;
         if (mapInstances.has(mapEl)) return mapInstances.get(mapEl);
@@ -220,17 +231,6 @@
         let routeRequestSequence = 0;
         let activeLocation = "source";
 
-        function markerIcon(kind) {
-            const isPickup = kind === "source";
-            return L.divIcon({
-                className: `ride-location-marker ${isPickup ? "ride-location-marker-pickup" : "ride-location-marker-dropoff"}`,
-                html: `<span><b>${isPickup ? "P" : "D"}</b></span>`,
-                iconSize: [32, 38],
-                iconAnchor: [16, 34],
-                popupAnchor: [0, -32],
-            });
-        }
-
         function clearRoute() {
             routeRequestSequence += 1;
             if (routeLine) {
@@ -292,7 +292,7 @@
             if (!marker) {
                 marker = L.marker([lat, lng], {
                     draggable: true,
-                    icon: markerIcon(kind),
+                    icon: locationMarkerIcon(kind),
                 }).addTo(map).bindPopup(isSource ? "Pickup" : "Drop-off");
                 marker.on("dragend", function (event) {
                     const position = event.target.getLatLng();
@@ -377,45 +377,295 @@
 
     window.initSearchAutocomplete = async function () {
         const mapEl = document.getElementById("search-map");
-        if (mapEl && initializedMaps.has(mapEl)) return;
-        bindLocationSearch(
-            document.getElementById("search-source"),
-            document.getElementById("search-source-lat"),
-            document.getElementById("search-source-lng"),
-            null
-        );
-        bindLocationSearch(
-            document.getElementById("search-dest"),
-            document.getElementById("search-dest-lat"),
-            document.getElementById("search-dest-lng"),
-            null
-        );
+        if (!mapEl || initializedMaps.has(mapEl)) return;
+        const formEl = document.getElementById("ride-search-form");
+        const sourceName = document.getElementById("search-source");
+        const destinationName = document.getElementById("search-dest");
+        const routeSummary = document.getElementById("search-route-summary");
+        const sourceLat = document.getElementById("search-source-lat");
+        const sourceLng = document.getElementById("search-source-lng");
+        const destLat = document.getElementById("search-dest-lat");
+        const destLng = document.getElementById("search-dest-lng");
+        const routeSummaryText = document.getElementById("search-route-summary-text");
+        const routeSpinner = document.getElementById("search-route-spinner");
+        let map = null;
+        let sourceMarker = null;
+        let destinationMarker = null;
+        let routeLine = null;
+        let routeBounds = null;
+        let routeRequestSequence = 0;
+        let activeLocation = "source";
+        const locationRevision = { source: 0, destination: 0 };
 
-        if (mapEl && typeof L !== "undefined") {
-            let map;
-            try {
-                map = await createMap(mapEl);
-            } catch (error) {
-                showMapError(error.message);
+        function setRouteSummary(message, isError, isLoading) {
+            if (!routeSummary) return;
+            if (routeSummaryText) routeSummaryText.textContent = message;
+            else routeSummary.textContent = message;
+            routeSummary.classList.toggle("alert-danger", Boolean(isError));
+            routeSummary.classList.toggle("alert-light", !isError);
+            routeSummary.setAttribute("aria-busy", String(Boolean(isLoading)));
+            if (routeSpinner) routeSpinner.classList.toggle("d-none", !isLoading);
+        }
+
+        function readCoordinates() {
+            return [
+                Number.parseFloat(sourceLat.value),
+                Number.parseFloat(sourceLng.value),
+                Number.parseFloat(destLat.value),
+                Number.parseFloat(destLng.value),
+            ];
+        }
+
+        function validCoordinatePair(latitude, longitude) {
+            return Number.isFinite(latitude) && Number.isFinite(longitude)
+                && latitude >= -90 && latitude <= 90
+                && longitude >= -180 && longitude <= 180;
+        }
+
+        function validSearchCoordinates(coordinates) {
+            return validCoordinatePair(coordinates[0], coordinates[1])
+                && validCoordinatePair(coordinates[2], coordinates[3]);
+        }
+
+        function removeRouteLine() {
+            if (routeLine && map) map.removeLayer(routeLine);
+            routeLine = null;
+            routeBounds = null;
+        }
+
+        function setActiveLocation(kind) {
+            activeLocation = kind;
+            const pickupButton = document.getElementById("search-select-pickup-map");
+            const destinationButton = document.getElementById("search-select-destination-map");
+            pickupButton.classList.toggle("active", kind === "source");
+            pickupButton.classList.toggle("btn-success", kind === "source");
+            pickupButton.classList.toggle("btn-outline-success", kind !== "source");
+            destinationButton.classList.toggle("active", kind === "destination");
+            destinationButton.classList.toggle("btn-danger", kind === "destination");
+            destinationButton.classList.toggle("btn-outline-danger", kind !== "destination");
+        }
+
+        async function updateRoutePreview() {
+            const requestSequence = ++routeRequestSequence;
+            removeRouteLine();
+            const coordinates = readCoordinates();
+            if (!validSearchCoordinates(coordinates)) {
+                setRouteSummary(
+                    "Select pickup and drop-off locations to preview the road route and find rides travelling in the same direction.",
+                    false
+                );
                 return;
             }
-            if (!map) return;
-            initializedMaps.add(mapEl);
-            const markers = [];
-            document.querySelectorAll(".ride-map-data").forEach(function (card) {
-                const marker = L.marker([Number(card.dataset.sourceLat), Number(card.dataset.sourceLng)])
-                    .addTo(map)
-                    .bindPopup(card.dataset.sourceName);
-                markers.push(marker);
-                L.marker([Number(card.dataset.destinationLat), Number(card.dataset.destinationLng)])
-                    .addTo(map)
-                    .bindPopup(card.dataset.destinationName);
-            });
-            if (markers.length) {
-                const group = L.featureGroup(markers);
-                map.fitBounds(group.getBounds(), { padding: [25, 25], maxZoom: 12 });
+
+            clearMapError();
+            setRouteSummary("Calculating road route…", false, true);
+            try {
+                const route = await calculateOsrmRoute(
+                    coordinates[0],
+                    coordinates[1],
+                    coordinates[2],
+                    coordinates[3]
+                );
+                if (requestSequence !== routeRequestSequence) return;
+                if (map) {
+                    routeLine = L.geoJSON(route.geometry, {
+                        style: { color: "#0d6efd", weight: 5, opacity: 0.85 },
+                    }).addTo(map);
+                    routeBounds = routeLine.getBounds();
+                    if (sourceMarker) routeBounds.extend(sourceMarker.getLatLng());
+                    if (destinationMarker) routeBounds.extend(destinationMarker.getLatLng());
+                    if (routeBounds.isValid()) {
+                        map.fitBounds(routeBounds, { padding: [40, 40], maxZoom: 15 });
+                    }
+                    map.invalidateSize(true);
+                }
+                setRouteSummary(
+                    `Road route: ${Number(route.distance_km).toFixed(2)} km • about ${route.duration_minutes} min.`,
+                    false
+                );
+            } catch (error) {
+                if (requestSequence !== routeRequestSequence) return;
+                showMapError(error.message);
+                setRouteSummary(error.message, true);
             }
         }
+
+        function setSearchLocation(kind, latitude, longitude, name, shouldPreview) {
+            const lat = Number(latitude);
+            const lng = Number(longitude);
+            if (!Number.isFinite(lat) || !Number.isFinite(lng)
+                || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+                setRouteSummary("Choose a valid map location.", true);
+                return null;
+            }
+
+            const isSource = kind === "source";
+            const nameInput = isSource ? sourceName : destinationName;
+            const latInput = isSource ? sourceLat : destLat;
+            const lngInput = isSource ? sourceLng : destLng;
+            let marker = isSource ? sourceMarker : destinationMarker;
+            const markerName = name || `Map location (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
+
+            locationRevision[kind] += 1;
+            nameInput.value = markerName;
+            latInput.value = lat.toFixed(6);
+            lngInput.value = lng.toFixed(6);
+
+            if (map) {
+                if (!marker) {
+                    marker = L.marker([lat, lng], {
+                        draggable: true,
+                        icon: locationMarkerIcon(kind),
+                    }).addTo(map);
+                    marker.on("dragend", function (event) {
+                        const position = event.target.getLatLng();
+                        const updatedName = `Map location (${position.lat.toFixed(5)}, ${position.lng.toFixed(5)})`;
+                        setSearchLocation(kind, position.lat, position.lng, updatedName);
+                    });
+                    if (isSource) sourceMarker = marker;
+                    else destinationMarker = marker;
+                } else {
+                    marker.setLatLng([lat, lng]);
+                }
+                marker.bindPopup(markerName);
+                if (!sourceMarker || !destinationMarker) {
+                    map.setView([lat, lng], 13);
+                }
+            }
+            if (shouldPreview !== false) updateRoutePreview();
+            return locationRevision[kind];
+        }
+
+        function clearSearchLocation(kind) {
+            locationRevision[kind] += 1;
+            const marker = kind === "source" ? sourceMarker : destinationMarker;
+            if (marker && map) map.removeLayer(marker);
+            if (kind === "source") sourceMarker = null;
+            else destinationMarker = null;
+            updateRoutePreview();
+        }
+
+        async function reverseSearchLocation(kind, latitude, longitude, revision) {
+            try {
+                const response = await fetch(
+                    `/api/maps/reverse?lat=${encodeURIComponent(latitude)}&lng=${encodeURIComponent(longitude)}`
+                );
+                if (!response.ok) return;
+                const location = await response.json();
+                if (!location.display_name || locationRevision[kind] !== revision) return;
+                const nameInput = kind === "source" ? sourceName : destinationName;
+                const marker = kind === "source" ? sourceMarker : destinationMarker;
+                nameInput.value = location.display_name;
+                if (marker) marker.bindPopup(location.display_name);
+            } catch (_error) {
+                showMapError("Location name lookup is unavailable. The selected coordinates are still set.");
+            }
+        }
+
+        bindLocationSearch(
+            sourceName,
+            sourceLat,
+            sourceLng,
+            null,
+            function (location) {
+                setActiveLocation("source");
+                setSearchLocation("source", location.lat, location.lng, location.name);
+            },
+            function () { clearSearchLocation("source"); }
+        );
+        bindLocationSearch(
+            destinationName,
+            destLat,
+            destLng,
+            null,
+            function (location) {
+                setActiveLocation("destination");
+                setSearchLocation("destination", location.lat, location.lng, location.name);
+            },
+            function () { clearSearchLocation("destination"); }
+        );
+
+        document.getElementById("search-select-pickup-map").addEventListener(
+            "click", function () { setActiveLocation("source"); }
+        );
+        document.getElementById("search-select-destination-map").addEventListener(
+            "click", function () { setActiveLocation("destination"); }
+        );
+        sourceName.addEventListener("focus", function () { setActiveLocation("source"); });
+        destinationName.addEventListener("focus", function () { setActiveLocation("destination"); });
+
+        if (formEl) {
+            formEl.addEventListener("submit", function (event) {
+                if (!validSearchCoordinates(readCoordinates())) {
+                    event.preventDefault();
+                    setRouteSummary(
+                        "Select valid pickup and drop-off coordinates from suggestions or directly on the map before searching.",
+                        true
+                    );
+                    sourceName.focus();
+                }
+            });
+        }
+
+        if (typeof L === "undefined") {
+            showMapError("The map library could not be loaded. Refresh the page or check your connection.");
+            updateRoutePreview();
+            return;
+        }
+
+        try {
+            map = await createMap(mapEl);
+        } catch (error) {
+            showMapError(error.message);
+            updateRoutePreview();
+            return;
+        }
+        if (!map) {
+            updateRoutePreview();
+            return;
+        }
+        initializedMaps.add(mapEl);
+
+        map.on("click", function (event) {
+            const kind = activeLocation;
+            const latitude = event.latlng.lat;
+            const longitude = event.latlng.lng;
+            const name = `Map location (${latitude.toFixed(5)}, ${longitude.toFixed(5)})`;
+            const revision = setSearchLocation(kind, latitude, longitude, name);
+            if (revision !== null) {
+                reverseSearchLocation(kind, latitude, longitude, revision);
+            }
+        });
+
+        let resizeTimer = null;
+        window.addEventListener("resize", function () {
+            window.clearTimeout(resizeTimer);
+            resizeTimer = window.setTimeout(function () {
+                map.invalidateSize(true);
+                if (routeBounds && routeBounds.isValid()) {
+                    map.fitBounds(routeBounds, { padding: [40, 40], maxZoom: 15 });
+                }
+            }, 200);
+        });
+
+        const initialCoordinates = readCoordinates();
+        const hasPickup = validCoordinatePair(
+            initialCoordinates[0], initialCoordinates[1]
+        );
+        const hasDropoff = validCoordinatePair(
+            initialCoordinates[2], initialCoordinates[3]
+        );
+        if (hasPickup) {
+            setSearchLocation(
+                "source", initialCoordinates[0], initialCoordinates[1], sourceName.value, false
+            );
+        }
+        if (hasDropoff) {
+            setSearchLocation(
+                "destination", initialCoordinates[2], initialCoordinates[3], destinationName.value, false
+            );
+        }
+        updateRoutePreview();
     };
 
     window.initRideDetailMap = async function () {

@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
@@ -11,21 +13,38 @@ from app.services.cancellation_service import (
     confirm_alternative_ride,
     find_alternative_rides,
 )
+from app.security import driver_required, passenger_required, ride_owner_required
 
 bookings_bp = Blueprint("bookings", __name__)
 
 
 @bookings_bp.route("/rides/<int:ride_id>/book", methods=["POST"])
-@login_required
+@passenger_required
 def book_ride(ride_id: int):
     seats = request.form.get("seats_booked", type=int) or 1
     payment_method = request.form.get("payment_method", "cash")
+    requested_travel_date = None
+    requested_date_value = (request.form.get("requested_travel_date") or "").strip()
+    if requested_date_value:
+        try:
+            requested_travel_date = datetime.strptime(
+                requested_date_value, "%Y-%m-%d"
+            ).date()
+        except ValueError:
+            flash("Choose a valid travel date and search for rides again.", "danger")
+            return redirect(url_for("rides.ride_detail", ride_id=ride_id))
+
     try:
         booking = create_booking(
             ride_id=ride_id,
             passenger=current_user,
             seats_requested=seats,
             payment_method=payment_method,
+            pickup_latitude=request.form.get("pickup_lat", type=float),
+            pickup_longitude=request.form.get("pickup_lng", type=float),
+            dropoff_latitude=request.form.get("dropoff_lat", type=float),
+            dropoff_longitude=request.form.get("dropoff_lng", type=float),
+            requested_travel_date=requested_travel_date,
         )
         flash(
             f"Booking confirmed for {booking.seats_booked} seat(s)!",
@@ -40,7 +59,7 @@ def book_ride(ride_id: int):
 
 
 @bookings_bp.route("/bookings/<int:booking_id>/cancel", methods=["POST"])
-@login_required
+@passenger_required
 def cancel_booking(booking_id: int):
     reason = request.form.get("reason", "")
     try:
@@ -60,7 +79,8 @@ def cancel_booking(booking_id: int):
 
 
 @bookings_bp.route("/rides/<int:ride_id>/cancel", methods=["POST"])
-@login_required
+@driver_required
+@ride_owner_required
 def cancel_ride(ride_id: int):
     reason = request.form.get("reason", "")
     try:
@@ -77,7 +97,7 @@ def cancel_ride(ride_id: int):
 
 
 @bookings_bp.route("/alternatives/<int:cancellation_id>")
-@login_required
+@passenger_required
 def alternative_rides(cancellation_id: int):
     cancellation = db.session.get(Cancellation, cancellation_id)
     if cancellation is None:
@@ -101,7 +121,7 @@ def alternative_rides(cancellation_id: int):
 
 
 @bookings_bp.route("/alternatives/<int:cancellation_id>/confirm", methods=["POST"])
-@login_required
+@passenger_required
 def confirm_alternative(cancellation_id: int):
     target_ride_id = request.form.get("target_ride_id", type=int)
     if not target_ride_id:
@@ -132,7 +152,7 @@ def confirm_alternative(cancellation_id: int):
 
 
 @bookings_bp.route("/alternatives/<int:cancellation_id>/decline", methods=["POST"])
-@login_required
+@passenger_required
 def decline_alternative(cancellation_id: int):
     cancellation = db.session.get(Cancellation, cancellation_id)
     if cancellation is None:

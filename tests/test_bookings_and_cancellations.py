@@ -6,6 +6,94 @@ from app.models import Booking, Cancellation, Notification, Payment, Ride
 from tests.conftest import create_ride, create_user, login_as
 
 
+def test_booking_rechecks_passenger_route_direction(client, app):
+    with app.app_context():
+        driver = create_user("route-booking-driver@example.com", "Driver")
+        create_user("route-booking-passenger@example.com", "Passenger")
+        ride = create_ride(driver, total_seats=2)
+        ride_id = ride.id
+        route_points = (
+            (ride.source_lat, ride.source_lng),
+            (ride.destination_lat, ride.destination_lng),
+        )
+
+    login_as(client, "route-booking-passenger@example.com")
+    invalid = client.post(
+        f"/rides/{ride_id}/book",
+        data={
+            "seats_booked": 1,
+            "pickup_lat": route_points[1][0],
+            "pickup_lng": route_points[1][1],
+            "dropoff_lat": route_points[0][0],
+            "dropoff_lng": route_points[0][1],
+        },
+        follow_redirects=True,
+    )
+    assert b"saved route cannot accommodate" in invalid.data
+    with app.app_context():
+        assert db.session.get(Ride, ride_id).available_seats == 2
+        assert Booking.query.filter_by(ride_id=ride_id).count() == 0
+
+    valid = client.post(
+        f"/rides/{ride_id}/book",
+        data={
+            "seats_booked": 1,
+            "pickup_lat": route_points[0][0],
+            "pickup_lng": route_points[0][1],
+            "dropoff_lat": route_points[1][0],
+            "dropoff_lng": route_points[1][1],
+        },
+        follow_redirects=True,
+    )
+    assert b"Booking confirmed" in valid.data
+
+
+def test_booking_only_allows_full_ride_without_saved_geometry(client, app):
+    with app.app_context():
+        driver = create_user("missing-geometry-driver@example.com", "Driver")
+        create_user("missing-geometry-passenger@example.com", "Passenger")
+        ride = create_ride(driver, total_seats=2)
+        ride.encoded_polyline = None
+        ride_id = ride.id
+        pickup = (ride.source_lat, ride.source_lng)
+        dropoff = (ride.destination_lat, ride.destination_lng)
+        subroute_dropoff = (
+            (ride.source_lat + ride.destination_lat) / 2,
+            (ride.source_lng + ride.destination_lng) / 2,
+        )
+        db.session.commit()
+
+    login_as(client, "missing-geometry-passenger@example.com")
+    subroute_response = client.post(
+        f"/rides/{ride_id}/book",
+        data={
+            "seats_booked": 1,
+            "pickup_lat": pickup[0],
+            "pickup_lng": pickup[1],
+            "dropoff_lat": subroute_dropoff[0],
+            "dropoff_lng": subroute_dropoff[1],
+        },
+        follow_redirects=True,
+    )
+    assert b"saved route cannot accommodate" in subroute_response.data
+    with app.app_context():
+        assert db.session.get(Ride, ride_id).available_seats == 2
+        assert Booking.query.filter_by(ride_id=ride_id).count() == 0
+
+    full_ride_response = client.post(
+        f"/rides/{ride_id}/book",
+        data={
+            "seats_booked": 1,
+            "pickup_lat": pickup[0],
+            "pickup_lng": pickup[1],
+            "dropoff_lat": dropoff[0],
+            "dropoff_lng": dropoff[1],
+        },
+        follow_redirects=True,
+    )
+    assert b"Booking confirmed" in full_ride_response.data
+
+
 def test_booking_prevents_overbooking_duplicate_and_self_booking(client, app):
     with app.app_context():
         driver = create_user("driver@example.com", "Driver One")
@@ -102,6 +190,28 @@ def test_passenger_cancellation_releases_seats_and_logs_history(client, app):
         assert cancellation.seats_released == 2
         assert cancellation.cancelled_by_role == "passenger"
         assert Notification.query.filter_by(user_id=ride.driver_id).count() >= 2
+
+
+def test_passenger_cannot_cancel_another_passengers_booking(client, app):
+    with app.app_context():
+        driver = create_user("private-booking-driver@example.com", "Driver", role="driver")
+        passenger = create_user("private-booking-passenger@example.com", "Passenger", role="passenger")
+        other = create_user("private-booking-other@example.com", "Other Passenger", role="passenger")
+        passenger_id = passenger.id
+        ride = create_ride(driver, total_seats=2)
+        ride_id = ride.id
+
+    login_as(client, "private-booking-passenger@example.com")
+    client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1})
+    with app.app_context():
+        booking = Booking.query.filter_by(passenger_id=passenger_id, ride_id=ride_id).one()
+        booking_id = booking.id
+
+    login_as(client, "private-booking-other@example.com")
+    response = client.post(f"/bookings/{booking_id}/cancel", follow_redirects=True)
+    assert b"not authorized" in response.data
+    with app.app_context():
+        assert db.session.get(Booking, booking_id).status == "confirmed"
 
 
 def test_driver_cancellation_notifies_passengers(client, app):

@@ -10,6 +10,7 @@ from app.services.maps_service import (
     haversine_km,
     initial_bearing_deg,
 )
+from app.services.route_matching_service import match_ride_segment
 from app.services.tracking_service import stop_ride_tracking
 
 
@@ -46,6 +47,7 @@ def find_alternative_rides(
             Ride.id != original_ride.id,
             Ride.driver_id != passenger_id,
             Ride.status == "scheduled",
+            Ride.started_at.is_(None),
             Ride.available_seats >= seats_needed,
             Ride.travel_date >= min_date,
             Ride.travel_date <= max_date,
@@ -66,6 +68,16 @@ def find_alternative_rides(
     ranked: list[dict] = []
     for ride in candidates:
         if ride.id in existing_ride_ids:
+            continue
+        if match_ride_segment(
+            ride,
+            ride.source_lat,
+            ride.source_lng,
+            ride.destination_lat,
+            ride.destination_lng,
+            max_pickup_detour_km=max_radius_km,
+            max_dropoff_detour_km=max_radius_km,
+        ) is None:
             continue
 
         src_dist = haversine_km(

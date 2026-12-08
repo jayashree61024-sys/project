@@ -1,24 +1,79 @@
-from urllib.parse import urlparse
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
+import re
+import secrets
+import smtplib
+from urllib.parse import urljoin, urlparse
+
+from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required, login_user, logout_user
+from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
-from app.models import User
+from app.models import LoginAttempt, PasswordResetToken, User
 
 auth_bp = Blueprint("auth", __name__)
 
 
 def _is_safe_redirect_url(target: str | None) -> bool:
-    if not target:
+    if not target or not target.startswith("/") or target.startswith("//") or "\\" in target:
         return False
     parsed = urlparse(target)
     return not parsed.netloc and not parsed.scheme
 
 
+def _password_error(password: str) -> str | None:
+    if len(password) < 12:
+        return "Password must be at least 12 characters."
+    if len(password) > 128:
+        return "Password cannot exceed 128 characters."
+    if not re.search(r"[a-z]", password) or not re.search(r"[A-Z]", password):
+        return "Password must include both lowercase and uppercase letters."
+    if not re.search(r"\d", password) or not re.search(r"[^A-Za-z0-9]", password):
+        return "Password must include a number and a symbol."
+    return None
+
+
+def _send_password_reset_email(user: User, token: str) -> None:
+    host = current_app.config.get("SMTP_HOST")
+    sender = current_app.config.get("MAIL_DEFAULT_SENDER")
+    public_base_url = current_app.config.get("PUBLIC_BASE_URL", "").rstrip("/")
+    public_url = urlparse(public_base_url)
+    if not host or not sender or public_url.scheme != "https" or not public_url.netloc:
+        current_app.logger.error(
+            "Password reset email unavailable: configure SMTP_HOST, "
+            "MAIL_DEFAULT_SENDER, and an HTTPS PUBLIC_BASE_URL."
+        )
+        return
+
+    reset_path = url_for("auth.reset_password", token=token)
+    reset_url = urljoin(f"{public_base_url}/", reset_path.lstrip("/"))
+    message = EmailMessage()
+    message["Subject"] = "Reset your RideLink password"
+    message["From"] = sender
+    message["To"] = user.email
+    message.set_content(
+        "A password reset was requested for your RideLink account. "
+        f"Use this link within one hour: {reset_url}\n\n"
+        "If you did not request this, you can ignore this email."
+    )
+
+    try:
+        with smtplib.SMTP(host, current_app.config["SMTP_PORT"], timeout=10) as smtp:
+            if current_app.config["SMTP_USE_TLS"]:
+                smtp.starttls()
+            username = current_app.config.get("SMTP_USERNAME")
+            if username:
+                smtp.login(username, current_app.config.get("SMTP_PASSWORD", ""))
+            smtp.send_message(message)
+    except (OSError, smtplib.SMTPException):
+        current_app.logger.exception("Unable to deliver password reset email.")
+
+
 @auth_bp.route("/register", methods=["GET", "POST"])
 def register():
     if current_user.is_authenticated:
-        return redirect(url_for("rides.index"))
+        return redirect(url_for("rides.dashboard"))
 
     if request.method == "POST":
         full_name = (request.form.get("full_name") or "").strip()
@@ -33,14 +88,21 @@ def register():
         errors = []
         if len(full_name) < 2:
             errors.append("Full name must be at least 2 characters.")
-        if "@" not in email or "." not in email:
+        if len(email) > 120 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
             errors.append("Please enter a valid email address.")
-        if len(password) < 6:
-            errors.append("Password must be at least 6 characters.")
+        password_error = _password_error(password)
+        if password_error:
+            errors.append(password_error)
         if password != confirm_password:
             errors.append("Passwords do not match.")
-        if role not in ("driver", "passenger", "both"):
+        if role not in ("driver", "passenger"):
             errors.append("Invalid role selected.")
+        if len(full_name) > 120:
+            errors.append("Full name cannot exceed 120 characters.")
+        if len(phone_number) > 20 or not re.fullmatch(
+            r"[+\d][\d\s().-]{6,19}", phone_number
+        ):
+            errors.append("Enter a valid phone number.")
         if User.query.filter_by(email=email).first() is not None:
             errors.append("An account with this email already exists.")
 
@@ -53,17 +115,22 @@ def register():
             full_name=full_name,
             email=email,
             role=role,
-            phone_number=phone_number or None,
-            vehicle_make_model=vehicle_make_model or None,
-            vehicle_plate=vehicle_plate or None,
+            phone_number=phone_number,
+            vehicle_make_model=vehicle_make_model[:100] or None if role == "driver" else None,
+            vehicle_plate=vehicle_plate[:30] or None if role == "driver" else None,
         )
         user.set_password(password)
         db.session.add(user)
-        db.session.commit()
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            flash("An account with this email already exists.", "danger")
+            return render_template("auth/register.html"), 409
 
         login_user(user)
-        flash("Account created successfully! Welcome to RideLink.", "success")
-        return redirect(url_for("rides.index"))
+        flash("Account created successfully. Welcome to RideLink!", "success")
+        return redirect(url_for("rides.dashboard"))
 
     return render_template("auth/register.html")
 
@@ -71,27 +138,109 @@ def register():
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
     if current_user.is_authenticated:
-        return redirect(url_for("rides.index"))
+        return redirect(url_for("rides.dashboard"))
 
     if request.method == "POST":
-        email = (request.form.get("email") or "").strip().lower()
+        email = (request.form.get("email") or "").strip().lower()[:120]
         password = request.form.get("password") or ""
-        remember = bool(request.form.get("remember"))
+        remember = request.form.get("remember") == "on"
+        ip_address = (request.remote_addr or "unknown")[:64]
+        cutoff = datetime.now(timezone.utc) - timedelta(
+            minutes=current_app.config["LOGIN_RATE_WINDOW_MINUTES"]
+        )
+        LoginAttempt.query.filter(LoginAttempt.attempted_at < cutoff).delete(
+            synchronize_session=False
+        )
+        recent_attempts = LoginAttempt.query.filter(
+            LoginAttempt.email == email,
+            LoginAttempt.ip_address == ip_address,
+            LoginAttempt.attempted_at >= cutoff,
+        ).count()
+        if recent_attempts >= current_app.config["LOGIN_RATE_LIMIT"]:
+            db.session.commit()
+            flash("Too many sign-in attempts. Please wait before trying again.", "warning")
+            return render_template("auth/login.html"), 429
 
         user = User.query.filter_by(email=email).first()
-        if user is None or not user.check_password(password):
+        if user is None or not user.is_active_account or not user.check_password(password):
+            db.session.add(LoginAttempt(email=email[:120], ip_address=ip_address))
+            db.session.commit()
             flash("Invalid email or password.", "danger")
             return render_template("auth/login.html"), 401
 
+        LoginAttempt.query.filter_by(email=email, ip_address=ip_address).delete(
+            synchronize_session=False
+        )
+        db.session.commit()
         login_user(user, remember=remember)
         flash(f"Welcome back, {user.full_name}!", "success")
 
         next_url = request.args.get("next")
         if _is_safe_redirect_url(next_url):
             return redirect(next_url)
-        return redirect(url_for("rides.index"))
+        return redirect(url_for("rides.dashboard"))
 
     return render_template("auth/login.html")
+
+
+@auth_bp.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+    if request.method == "POST":
+        email = (request.form.get("email") or "").strip().lower()[:120]
+        user = User.query.filter_by(email=email, is_active_account=True).first()
+        if user is not None:
+            PasswordResetToken.query.filter_by(user_id=user.id, used_at=None).delete(
+                synchronize_session=False
+            )
+            token = secrets.token_urlsafe(32)
+            db.session.add(
+                PasswordResetToken(
+                    user_id=user.id,
+                    token_digest=PasswordResetToken.digest(token),
+                )
+            )
+            db.session.commit()
+            _send_password_reset_email(user, token)
+        flash("If an active account matches that email, password reset instructions will be sent.", "info")
+        return redirect(url_for("auth.forgot_password"))
+    return render_template("auth/forgot_password.html")
+
+
+@auth_bp.route("/reset-password/<token>", methods=["GET", "POST"])
+def reset_password(token):
+    digest = PasswordResetToken.digest(token)
+    reset_record = PasswordResetToken.query.filter_by(
+        token_digest=digest, used_at=None
+    ).first()
+    max_age = current_app.config["PASSWORD_RESET_MAX_AGE_SECONDS"]
+    if (
+        reset_record is None
+        or (datetime.now(timezone.utc) - reset_record.created_at.replace(tzinfo=timezone.utc)).total_seconds() > max_age
+        or not reset_record.user.is_active_account
+    ):
+        flash("This password reset link is invalid or has expired.", "danger")
+        return render_template("auth/reset_password.html", invalid=True), 400
+
+    if request.method == "POST":
+        password = request.form.get("password") or ""
+        confirm_password = request.form.get("confirm_password") or ""
+        password_error = _password_error(password)
+        if password_error or password != confirm_password:
+            flash(password_error or "Passwords do not match.", "danger")
+            return render_template("auth/reset_password.html", invalid=False), 400
+
+        reset_record.user.set_password(password)
+        reset_record.used_at = datetime.now(timezone.utc)
+        PasswordResetToken.query.filter(
+            PasswordResetToken.user_id == reset_record.user_id,
+            PasswordResetToken.id != reset_record.id,
+            PasswordResetToken.used_at.is_(None),
+        ).update({"used_at": datetime.now(timezone.utc)}, synchronize_session=False)
+        db.session.commit()
+        flash("Your password has been updated. Please sign in.", "success")
+        return redirect(url_for("auth.login"))
+
+    return render_template("auth/reset_password.html", invalid=False)
 
 
 @auth_bp.route("/logout", methods=["POST"])
@@ -99,7 +248,7 @@ def login():
 def logout():
     logout_user()
     flash("You have been logged out.", "info")
-    return redirect(url_for("rides.index"))
+    return redirect(url_for("auth.login"))
 
 
 @auth_bp.route("/profile", methods=["GET", "POST"])
@@ -107,7 +256,6 @@ def logout():
 def profile():
     if request.method == "POST":
         full_name = (request.form.get("full_name") or "").strip()
-        role = (request.form.get("role") or current_user.role).strip()
         phone_number = (request.form.get("phone_number") or "").strip()
         vehicle_make_model = (request.form.get("vehicle_make_model") or "").strip()
         vehicle_plate = (request.form.get("vehicle_plate") or "").strip()
@@ -115,15 +263,21 @@ def profile():
         if len(full_name) < 2:
             flash("Full name must be at least 2 characters.", "danger")
             return render_template("auth/profile.html"), 400
-        if role not in ("driver", "passenger", "both"):
-            flash("Invalid account role.", "danger")
+        if len(full_name) > 120:
+            flash("Full name cannot exceed 120 characters.", "danger")
+            return render_template("auth/profile.html"), 400
+        if phone_number and (
+            len(phone_number) > 20
+            or not re.fullmatch(r"[+\d][\d\s().-]{6,19}", phone_number)
+        ):
+            flash("Enter a valid phone number.", "danger")
             return render_template("auth/profile.html"), 400
 
         current_user.full_name = full_name
-        current_user.role = role
         current_user.phone_number = phone_number or None
-        current_user.vehicle_make_model = vehicle_make_model or None
-        current_user.vehicle_plate = vehicle_plate or None
+        if current_user.can_drive():
+            current_user.vehicle_make_model = vehicle_make_model[:100] or None
+            current_user.vehicle_plate = vehicle_plate[:30] or None
         db.session.commit()
         flash("Profile updated successfully.", "success")
         return redirect(url_for("auth.profile"))

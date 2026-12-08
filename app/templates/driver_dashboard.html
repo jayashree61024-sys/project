@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Driver dashboard — RideLink{% endblock %}
+{% block content %}
+<section class="dashboard-welcome mb-4">
+    <div>
+        <p class="text-success text-uppercase fw-semibold small mb-2">Driver dashboard</p>
+        <h1 class="h2 fw-bold mb-1">Welcome, {{ current_user.full_name }}</h1>
+        <p class="text-muted mb-0">Manage your rides, passengers, payments, and shared impact.</p>
+    </div>
+    <a class="btn btn-success px-4" href="{{ url_for('rides.create_ride') }}"><i class="bi bi-plus-lg me-2"></i>Offer a ride</a>
+</section>
+
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-lg"><div class="dashboard-stat"><span class="text-muted small">Active rides</span><strong>{{ active_rides|length }}</strong></div></div>
+    <div class="col-sm-6 col-lg"><div class="dashboard-stat"><span class="text-muted small">Total passengers</span><strong>{{ passenger_count }}</strong></div></div>
+    <div class="col-sm-6 col-lg"><div class="dashboard-stat"><span class="text-muted small">Seats available</span><strong>{{ available_seats }}</strong></div></div>
+    <div class="col-sm-6 col-lg"><div class="dashboard-stat"><span class="text-muted small">Completed rides</span><strong>{{ completed_count }}</strong></div></div>
+    <div class="col-sm-6 col-lg"><div class="dashboard-stat"><span class="text-muted small">Payments received</span><strong>{{ "%.2f"|format(paid_total) }}</strong></div></div>
+</div>
+
+<section class="card stat-card p-3 p-md-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h5 fw-bold mb-0">My rides</h2>
+        <a class="btn btn-sm btn-outline-success" href="{{ url_for('rides.my_rides') }}">Ride history</a>
+    </div>
+    {% if rides %}
+    <div class="row g-3">
+        {% for ride in rides %}
+        <div class="col-lg-6">
+            <article class="ride-dashboard-card">
+                <div class="d-flex justify-content-between gap-3">
+                    <div>
+                        <div class="fw-bold">{{ ride.source_name }} <span class="text-success">→</span> {{ ride.destination_name }}</div>
+                        <div class="small text-muted mt-1">{{ ride.travel_date }} · {{ ride.departure_time.strftime('%H:%M') }}</div>
+                    </div>
+                    <span class="badge text-bg-{% if ride.status == 'active' %}success{% elif ride.status == 'scheduled' %}primary{% elif ride.status == 'completed' %}secondary{% else %}danger{% endif %} align-self-start">{{ ride.status|title }}</span>
+                </div>
+                <div class="small text-muted mt-3">{{ ride.available_seats }} available of {{ ride.total_seats }} seats · {{ ride.bookings.filter_by(status='confirmed').count() }} active booking(s)</div>
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('rides.ride_detail', ride_id=ride.id) }}">Manage ride</a>
+                    {% if ride.status == 'active' %}
+                    <a class="btn btn-sm btn-outline-success" href="{{ url_for('tracking.live_tracking_page', ride_id=ride.id) }}"><i class="bi bi-geo-alt me-1"></i>GPS tracking</a>
+                    <form method="post" action="{{ url_for('rides.complete_ride', ride_id=ride.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button class="btn btn-sm btn-success" type="submit">End ride</button>
+                    </form>
+                    {% elif ride.status == 'scheduled' %}
+                    <form method="post" action="{{ url_for('rides.start_ride', ride_id=ride.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button class="btn btn-sm btn-success" type="submit">Start ride</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </article>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="text-center py-4">
+        <p class="text-muted">You have not offered a ride yet.</p>
+        <a class="btn btn-success" href="{{ url_for('rides.create_ride') }}">Publish your first ride</a>
+    </div>
+    {% endif %}
+</section>
+
+<div class="row g-3 mt-1">
+    <div class="col-md-6"><a class="dashboard-link-card" href="{{ url_for('payments.payment_history') }}"><i class="bi bi-credit-card"></i><span><strong>Payment summary</strong><small>Review cash and UPI records</small></span><i class="bi bi-arrow-right ms-auto"></i></a></div>
+    <div class="col-md-6"><a class="dashboard-link-card" href="{{ url_for('environmental.dashboard') }}"><i class="bi bi-globe-americas"></i><span><strong>Environmental impact</strong><small>{{ environmental_summary.totals.estimated_co2_reduced_kg }} kg estimated CO₂ reduced</small></span><i class="bi bi-arrow-right ms-auto"></i></a></div>
+</div>
+{% endblock %}

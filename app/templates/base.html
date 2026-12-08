@@ -16,7 +16,7 @@
 <body data-authenticated="{{ 'true' if current_user.is_authenticated else 'false' }}">
     <nav class="navbar navbar-expand-lg navbar-dark bg-success shadow-sm">
         <div class="container">
-            <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('rides.index') }}">
+            <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('rides.dashboard') if current_user.is_authenticated else url_for('auth.login') }}">
                 <i class="bi bi-car-front-fill"></i>
                 <span>RideLink</span>
             </a>
@@ -25,12 +25,15 @@
             </button>
             <div class="collapse navbar-collapse" id="mainNav">
                 <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                    {% if current_user.is_authenticated %}
+                    {% if current_user.can_book() %}
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('rides.search') }}">
                             <i class="bi bi-search me-1"></i>Find Rides
                         </a>
                     </li>
-                    {% if current_user.is_authenticated %}
+                    {% endif %}
+                    {% if current_user.can_drive() %}
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('rides.create_ride') }}">
                             <i class="bi bi-plus-circle me-1"></i>Offer Ride
@@ -41,6 +44,14 @@
                             <i class="bi bi-journal-check me-1"></i>My Rides
                         </a>
                     </li>
+                    {% endif %}
+                    {% if current_user.can_book() and not current_user.can_drive() %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('rides.my_rides') }}">
+                            <i class="bi bi-journal-check me-1"></i>My Bookings
+                        </a>
+                    </li>
+                    {% endif %}
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('messages.inbox') }}">
                             <i class="bi bi-chat-dots me-1"></i>Messages
@@ -76,7 +87,11 @@
                             <i class="bi bi-person-circle me-1"></i>{{ current_user.full_name }}
                         </a>
                         <ul class="dropdown-menu dropdown-menu-end">
-                            <li><a class="dropdown-item" href="{{ url_for('auth.profile') }}">Profile & Vehicle</a></li>
+                            <li class="dropdown-header">{{ current_user.role|title }}</li>
+                            <li><a class="dropdown-item" href="{{ url_for('auth.profile') }}">My Profile</a></li>
+                            {% if current_user.can_drive() %}
+                            <li><a class="dropdown-item" href="{{ url_for('auth.profile', _anchor='vehicle-details') }}">Vehicle Details</a></li>
+                            {% endif %}
                             <li><hr class="dropdown-divider"></li>
                             <li>
                                 <form method="post" action="{{ url_for('auth.logout') }}" class="px-3 py-1">
@@ -116,8 +131,8 @@
 
     <footer class="bg-white border-top py-3 mt-auto">
         <div class="container d-flex flex-column flex-sm-row justify-content-between align-items-center text-muted small">
-            <span>RideLink Web-Based Carpooling Platform</span>
-            <span>Privacy-first communication &bull; Estimated environmental savings &bull; Authorized live tracking</span>
+            <span>RideLink Carpooling Platform</span>
+            <span>Shared journeys, stronger communities, cleaner air.</span>
         </div>
     </footer>
 

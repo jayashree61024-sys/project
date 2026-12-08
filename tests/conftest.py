@@ -1,3 +1,4 @@
+import json
 from datetime import date, time, timedelta
 from decimal import Decimal
 import pytest
@@ -78,6 +79,13 @@ def create_ride(
         price_per_seat=Decimal(price_per_seat),
         distance_km=distance_km,
         duration_minutes=duration_minutes,
+        encoded_polyline=json.dumps({
+            "type": "LineString",
+            "coordinates": [
+                [source_lng, source_lat],
+                [destination_lng, destination_lat],
+            ],
+        }),
         status="scheduled",
     )
     db.session.add(ride)

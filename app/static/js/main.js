@@ -56,6 +56,16 @@
     }
 
     document.addEventListener("DOMContentLoaded", function () {
+        document.querySelectorAll("[data-password-toggle]").forEach((button) => {
+            button.addEventListener("click", function () {
+                const input = document.getElementById(button.dataset.passwordToggle);
+                if (!input) return;
+                const show = input.type === "password";
+                input.type = show ? "text" : "password";
+                button.textContent = show ? "Hide" : "Show";
+                button.setAttribute("aria-label", `${show ? "Hide" : "Show"} password`);
+            });
+        });
         if (document.body.dataset.authenticated === "true") {
             setInterval(pollUnreadBadges, 15000);
         }

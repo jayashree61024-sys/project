@@ -1,56 +1,61 @@
 {% extends "base.html" %}
-{% block title %}Register — RideLink{% endblock %}
+{% block title %}Create account — RideLink{% endblock %}
 {% block content %}
-<div class="row justify-content-center">
-    <div class="col-md-8 col-lg-6">
-        <div class="card stat-card p-4">
-            <h1 class="h4 fw-bold mb-3 text-center">Create Your RideLink Account</h1>
+<div class="auth-shell auth-shell-wide">
+    <section class="auth-intro">
+        <div class="auth-mark"><i class="bi bi-tree-fill"></i></div>
+        <p class="text-uppercase small fw-semibold mb-2">Join the movement</p>
+        <h1 class="display-6 fw-bold">Share a ride. Reduce your footprint.</h1>
+        <p class="mb-0">Choose how you want to participate. Your account role is protected and cannot be changed from profile settings.</p>
+    </section>
+    <section class="auth-card">
+            <p class="text-success fw-semibold small mb-2">CREATE YOUR ACCOUNT</p>
+            <h2 class="h3 fw-bold mb-1">Get started with RideLink</h2>
+            <p class="text-muted mb-4">All fields are required to keep your account secure.</p>
             <form method="post" action="{{ url_for('auth.register') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="row g-3">
                     <div class="col-md-6">
-                        <label for="full_name" class="form-label">Full Name *</label>
-                        <input type="text" class="form-control" id="full_name" name="full_name" required>
+                        <label for="full_name" class="form-label">Full name</label>
+                        <input type="text" class="form-control" id="full_name" name="full_name" maxlength="120" autocomplete="name" required>
                     </div>
                     <div class="col-md-6">
-                        <label for="email" class="form-label">Email Address *</label>
-                        <input type="email" class="form-control" id="email" name="email" required>
+                        <label for="email" class="form-label">Email address</label>
+                        <input type="email" class="form-control" id="email" name="email" maxlength="120" autocomplete="email" required>
                     </div>
                     <div class="col-md-6">
-                        <label for="password" class="form-label">Password (min 6 chars) *</label>
-                        <input type="password" class="form-control" id="password" name="password" minlength="6" required>
+                        <label for="password" class="form-label">Password</label>
+                        <div class="input-group">
+                            <input type="password" class="form-control" id="password" name="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+                            <button class="btn btn-outline-secondary" type="button" data-password-toggle="password" aria-label="Show password">Show</button>
+                        </div>
+                        <div class="form-text">12+ characters with uppercase, lowercase, a number, and a symbol.</div>
                     </div>
                     <div class="col-md-6">
-                        <label for="confirm_password" class="form-label">Confirm Password *</label>
-                        <input type="password" class="form-control" id="confirm_password" name="confirm_password" minlength="6" required>
+                        <label for="confirm_password" class="form-label">Confirm password</label>
+                        <div class="input-group">
+                            <input type="password" class="form-control" id="confirm_password" name="confirm_password" minlength="12" maxlength="128" autocomplete="new-password" required>
+                            <button class="btn btn-outline-secondary" type="button" data-password-toggle="confirm_password" aria-label="Show confirmation password">Show</button>
+                        </div>
                     </div>
                     <div class="col-md-6">
-                        <label for="role" class="form-label">Account Role *</label>
-                        <select class="form-select" id="role" name="role">
-                            <option value="both" selected>Both Driver & Passenger</option>
-                            <option value="passenger">Passenger Only</option>
-                            <option value="driver">Driver Only</option>
+                        <label for="role" class="form-label">I want to join as</label>
+                        <select class="form-select" id="role" name="role" required>
+                            <option value="passenger" selected>Passenger</option>
+                            <option value="driver">Driver</option>
                         </select>
                     </div>
                     <div class="col-md-6">
-                        <label for="phone_number" class="form-label">Phone Number (kept private)</label>
-                        <input type="tel" class="form-control" id="phone_number" name="phone_number" placeholder="Never shown in chat">
-                    </div>
-                    <div class="col-md-6">
-                        <label for="vehicle_make_model" class="form-label">Vehicle Make & Model (for drivers)</label>
-                        <input type="text" class="form-control" id="vehicle_make_model" name="vehicle_make_model" placeholder="e.g. Honda Civic">
-                    </div>
-                    <div class="col-md-6">
-                        <label for="vehicle_plate" class="form-label">Vehicle Plate (optional)</label>
-                        <input type="text" class="form-control" id="vehicle_plate" name="vehicle_plate" placeholder="e.g. ABC-1234">
+                        <label for="phone_number" class="form-label">Phone number</label>
+                        <input type="tel" class="form-control" id="phone_number" name="phone_number" maxlength="20" autocomplete="tel" required>
+                        <div class="form-text">Your number stays private and is not shown in chat.</div>
                     </div>
                 </div>
-                <button type="submit" class="btn btn-success w-100 fw-semibold mt-4">Create Account</button>
+                <button type="submit" class="btn btn-success w-100 fw-semibold mt-4">Create account</button>
             </form>
             <p class="text-center small text-muted mt-3 mb-0">
-                Already registered? <a href="{{ url_for('auth.login') }}">Sign In</a>
+                Already registered? <a class="fw-semibold" href="{{ url_for('auth.login') }}">Sign in</a>
             </p>
-        </div>
-    </div>
+    </section>
 </div>
 {% endblock %}

@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Passenger dashboard — RideLink{% endblock %}
+{% block content %}
+<section class="dashboard-welcome mb-4">
+    <div>
+        <p class="text-success text-uppercase fw-semibold small mb-2">Passenger dashboard</p>
+        <h1 class="h2 fw-bold mb-1">Welcome, {{ current_user.full_name }}</h1>
+        <p class="text-muted mb-0">Find a shared ride, stay connected, and follow your trip.</p>
+    </div>
+    <a class="btn btn-success px-4" href="{{ url_for('rides.search') }}"><i class="bi bi-search me-2"></i>Find a ride</a>
+</section>
+
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-lg-3"><div class="dashboard-stat"><span class="text-muted small">Upcoming bookings</span><strong>{{ upcoming_booking_count }}</strong></div></div>
+    <div class="col-sm-6 col-lg-3"><div class="dashboard-stat"><span class="text-muted small">Active rides</span><strong>{{ active_bookings|length }}</strong></div></div>
+    <div class="col-sm-6 col-lg-3"><div class="dashboard-stat"><span class="text-muted small">CO₂ reduced</span><strong>{{ environmental_summary.totals.estimated_co2_reduced_kg }} <small>kg</small></strong></div></div>
+    <div class="col-sm-6 col-lg-3"><div class="dashboard-stat"><span class="text-muted small">Fuel saved</span><strong>{{ environmental_summary.totals.estimated_fuel_saved_l }} <small>L</small></strong></div></div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <section class="card stat-card p-3 p-md-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 fw-bold mb-0">Upcoming bookings</h2>
+                <a class="small fw-semibold" href="{{ url_for('rides.my_rides') }}">Booking history</a>
+            </div>
+            {% if upcoming_bookings %}
+            <div class="list-group list-group-flush">
+                {% for booking in upcoming_bookings %}
+                <div class="list-group-item px-0 py-3">
+                    <div class="d-flex flex-wrap justify-content-between gap-2">
+                        <div>
+                            <strong>{{ booking.ride.source_name }} <span class="text-success">→</span> {{ booking.ride.destination_name }}</strong>
+                            <div class="small text-muted mt-1">{{ booking.ride.travel_date }} · {{ booking.ride.departure_time.strftime('%H:%M') }} · {{ booking.seats_booked }} seat(s)</div>
+                        </div>
+                        <a class="btn btn-sm btn-outline-success align-self-center" href="{{ url_for('rides.ride_detail', ride_id=booking.ride_id) }}">Ride details</a>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 mt-2">
+                        <a class="btn btn-sm btn-light" href="{{ url_for('messages.chat', booking_id=booking.id) }}"><i class="bi bi-chat-dots me-1"></i>Message driver</a>
+                        <a class="btn btn-sm btn-light" href="{{ url_for('payments.payment_page', booking_id=booking.id) }}"><i class="bi bi-credit-card me-1"></i>Payment</a>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="text-muted mb-0">No upcoming bookings. Search rides to plan your next trip.</p>
+            {% endif %}
+        </section>
+    </div>
+    <div class="col-lg-5">
+        <section class="card stat-card p-3 p-md-4 h-100">
+            <h2 class="h5 fw-bold mb-3">Active ride tracking</h2>
+            {% if active_bookings %}
+                {% for booking in active_bookings %}
+                <div class="border rounded-3 p-3 mb-2">
+                    <div class="fw-semibold">{{ booking.ride.source_name }} → {{ booking.ride.destination_name }}</div>
+                    <div class="small text-muted mb-3">Your driver may share live location during this journey.</div>
+                    <a class="btn btn-sm btn-outline-success" href="{{ url_for('tracking.live_tracking_page', ride_id=booking.ride_id) }}"><i class="bi bi-geo-alt me-1"></i>Track ride</a>
+                </div>
+                {% endfor %}
+            {% else %}
+            <p class="text-muted mb-0">Live tracking appears here when one of your booked rides is active.</p>
+            {% endif %}
+        </section>
+    </div>
+</div>
+
+<section class="card stat-card p-3 p-md-4 mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h5 fw-bold mb-0">Recent ride history</h2>
+        <a class="small fw-semibold" href="{{ url_for('environmental.dashboard') }}">Environmental impact</a>
+    </div>
+    {% if recent_bookings %}
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead><tr><th>Route</th><th>Date</th><th>Status</th><th></th></tr></thead>
+            <tbody>{% for booking in recent_bookings %}
+                <tr>
+                    <td>{{ booking.ride.source_name }} → {{ booking.ride.destination_name }}</td>
+                    <td>{{ booking.ride.travel_date }}</td>
+                    <td><span class="badge text-bg-secondary">{{ booking.status|title }}</span></td>
+                    <td><a href="{{ url_for('rides.ride_detail', ride_id=booking.ride_id) }}">Details</a></td>
+                </tr>
+            {% endfor %}</tbody>
+        </table>
+    </div>
+    {% else %}<p class="text-muted mb-0">Completed or cancelled rides will appear here.</p>{% endif %}
+</section>
+{% endblock %}

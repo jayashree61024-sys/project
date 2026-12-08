@@ -1,12 +1,12 @@
 :root {
-    --RideLink-primary: #146c43;
-    --RideLink-primary-dark: #0f5132;
-    --RideLink-accent: #0d6efd;
-    --RideLink-bg: #f5f7f6;
+    --ridelink-primary: #146c43;
+    --ridelink-primary-dark: #0f5132;
+    --ridelink-accent: #0d6efd;
+    --ridelink-bg: #f5f7f6;
 }
 
 body {
-    background-color: var(--RideLink-bg);
+    background-color: var(--ridelink-bg);
     min-height: 100vh;
     display: flex;
     flex-direction: column;
@@ -87,9 +87,168 @@ main {
     width: 100%;
 }
 
+.auth-shell {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(360px, 1fr);
+    max-width: 1000px;
+    min-height: 580px;
+    margin: 1.5rem auto;
+    overflow: hidden;
+    border-radius: 1.25rem;
+    background: #fff;
+    box-shadow: 0 1rem 3rem rgba(19, 62, 43, 0.1);
+}
+
+.auth-intro {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: clamp(2rem, 5vw, 4rem);
+    color: #fff;
+    background: linear-gradient(145deg, #0f5132, #198754 68%, #20a879);
+}
+
+.auth-intro p:last-child {
+    max-width: 28rem;
+    color: rgba(255, 255, 255, 0.84);
+    line-height: 1.7;
+}
+
+.auth-mark {
+    display: grid;
+    width: 3.25rem;
+    height: 3.25rem;
+    place-items: center;
+    margin-bottom: 2rem;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 1rem;
+    background: rgba(255, 255, 255, 0.12);
+    font-size: 1.4rem;
+}
+
+.auth-card {
+    align-self: center;
+    padding: clamp(2rem, 5vw, 3.5rem);
+}
+
+.auth-card .form-control,
+.auth-card .form-select {
+    border-color: #dce5df;
+}
+
+.auth-card .form-control:focus,
+.auth-card .form-select:focus {
+    border-color: #198754;
+    box-shadow: 0 0 0 0.2rem rgba(25, 135, 84, 0.13);
+}
+
+.auth-shell-wide {
+    max-width: 1120px;
+}
+
+.auth-shell-wide .auth-card {
+    padding: clamp(1.75rem, 4vw, 3rem);
+}
+
+.auth-shell-compact {
+    display: block;
+    max-width: 520px;
+    min-height: 0;
+}
+
+.auth-shell-compact .auth-card {
+    padding: clamp(2rem, 5vw, 3rem);
+}
+
+.auth-mark-small {
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-bottom: 1.5rem;
+    color: #198754;
+    border-color: #dce5df;
+    background: #eef7f1;
+}
+
+.dashboard-welcome {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.5rem;
+    border: 1px solid #e3ece6;
+    border-radius: 1rem;
+    background: #fff;
+}
+
+.dashboard-stat {
+    display: flex;
+    min-height: 112px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 1.15rem;
+    border: 1px solid #e3ece6;
+    border-radius: 0.9rem;
+    background: #fff;
+}
+
+.dashboard-stat strong {
+    color: #146c43;
+    font-size: 1.6rem;
+}
+
+.ride-dashboard-card {
+    height: 100%;
+    padding: 1.1rem;
+    border: 1px solid #e3ece6;
+    border-radius: 0.85rem;
+    background: #fff;
+}
+
+.dashboard-link-card {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.1rem;
+    border: 1px solid #e3ece6;
+    border-radius: 0.85rem;
+    background: #fff;
+    color: #212529;
+    text-decoration: none;
+}
+
+.dashboard-link-card > i:first-child {
+    color: #198754;
+    font-size: 1.35rem;
+}
+
+.dashboard-link-card span {
+    display: grid;
+}
+
+.dashboard-link-card small {
+    color: #6c757d;
+}
+
 @media (max-width: 576px) {
     .chat-bubble {
         max-width: 90%;
+    }
+
+    @media (max-width: 767.98px) {
+        .auth-shell {
+            display: block;
+            min-height: 0;
+        }
+
+        .auth-intro {
+            padding: 2rem;
+        }
+
+        .auth-mark {
+            margin-bottom: 1.25rem;
+        }
     }
     .map-canvas,
     .map-canvas-lg {

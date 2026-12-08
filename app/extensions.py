@@ -11,6 +11,7 @@ csrf = CSRFProtect()
 login_manager.login_view = "auth.login"
 login_manager.login_message = "Please log in to access this page."
 login_manager.login_message_category = "warning"
+login_manager.session_protection = "strong"
 
 
 @event.listens_for(Engine, "connect")

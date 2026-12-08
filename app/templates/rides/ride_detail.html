@@ -51,6 +51,9 @@
             <h2 class="h5 fw-bold mb-3">Driver Ride Controls</h2>
             <div class="d-grid gap-2">
                 {% if ride.status == 'scheduled' %}
+                <a href="{{ url_for('rides.edit_ride', ride_id=ride.id) }}" class="btn btn-outline-success">
+                    <i class="bi bi-pencil-square me-1"></i>Edit Ride
+                </a>
                 <form method="post" action="{{ url_for('rides.start_ride', ride_id=ride.id) }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="btn btn-success w-100"><i class="bi bi-play-circle me-1"></i>Start Ride</button>
@@ -100,7 +103,7 @@
             {% endif %}
         </div>
 
-        {% elif current_user.is_authenticated %}
+        {% elif current_user.is_authenticated and current_user.can_book() %}
             {% if user_booking %}
             <div class="card stat-card p-4 mb-4 border-success">
                 <h2 class="h5 fw-bold text-success mb-2"><i class="bi bi-check-circle me-1"></i>Your Booking is {{ user_booking.status|title }}</h2>
@@ -136,6 +139,12 @@
                 <h2 class="h5 fw-bold mb-3">Book This Ride</h2>
                 <form method="post" action="{{ url_for('bookings.book_ride', ride_id=ride.id) }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="pickup_lat" value="{{ booking_route.pickup_lat }}">
+                    <input type="hidden" name="pickup_lng" value="{{ booking_route.pickup_lng }}">
+                    <input type="hidden" name="dropoff_lat" value="{{ booking_route.dropoff_lat }}">
+                    <input type="hidden" name="dropoff_lng" value="{{ booking_route.dropoff_lng }}">
+                    <input type="hidden" name="requested_travel_date" value="{{ booking_route.requested_travel_date }}">
+                    <p class="small text-muted">Your trip: {{ booking_route.pickup_name }} → {{ booking_route.dropoff_name }}</p>
                     <div class="mb-3">
                         <label for="seats_booked" class="form-label">Number of Seats</label>
                         <input type="number" class="form-control" id="seats_booked" name="seats_booked" min="1" max="{{ ride.available_seats }}" value="1" required>
@@ -156,10 +165,9 @@
                 This ride is currently unavailable for new bookings ({{ ride.status }}).
             </div>
             {% endif %}
-        {% else %}
-        <div class="card stat-card p-4 text-center">
-            <p class="mb-3">Sign in to book seats, message the driver privately, or view live tracking.</p>
-            <a href="{{ url_for('auth.login', next=request.path) }}" class="btn btn-success">Sign In to Book</a>
+        {% elif current_user.is_authenticated %}
+        <div class="card stat-card p-4 text-center text-muted">
+            Ride booking and passenger details are available to passenger accounts and the ride owner.
         </div>
         {% endif %}
     </div>

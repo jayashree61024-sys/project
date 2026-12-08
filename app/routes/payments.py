@@ -11,6 +11,7 @@ from app.services.payment_service import (
     set_upi_failed_or_cancelled,
     verify_upi_payment,
 )
+from app.security import driver_required
 
 
 payments_bp = Blueprint("payments", __name__)
@@ -62,7 +63,7 @@ def payment_page_alias(booking_id: int):
 
 
 @payments_bp.route("/payments/<int:booking_id>/cash-confirm", methods=["POST"])
-@login_required
+@driver_required
 def confirm_cash(booking_id: int):
     payment = Payment.query.filter_by(booking_id=booking_id).first()
     if payment is None:
@@ -76,7 +77,7 @@ def confirm_cash(booking_id: int):
 
 
 @payments_bp.route("/payments/<int:booking_id>/confirm-cash", methods=["POST"])
-@login_required
+@driver_required
 def confirm_cash_alias(booking_id: int):
     return confirm_cash(booking_id)
 

@@ -10,6 +10,7 @@ from app.services.tracking_service import (
     record_driver_location,
     set_driver_tracking_consent,
 )
+from app.security import driver_required, ride_owner_required
 
 tracking_bp = Blueprint("tracking", __name__)
 
@@ -28,7 +29,8 @@ def live_tracking_page(ride_id: int):
 
 
 @tracking_bp.route("/tracking/start/<int:ride_id>", methods=["POST"])
-@login_required
+@driver_required
+@ride_owner_required
 def start_tracking_from_dashboard(ride_id: int):
     if request.form.get("consent") != "yes":
         flash("Please confirm consent before sharing your location.", "warning")
@@ -44,7 +46,8 @@ def start_tracking_from_dashboard(ride_id: int):
 
 
 @tracking_bp.route("/tracking/stop/<int:ride_id>", methods=["POST"])
-@login_required
+@driver_required
+@ride_owner_required
 def stop_tracking_from_dashboard(ride_id: int):
     try:
         set_driver_tracking_consent(ride_id, current_user.id, False)
@@ -55,7 +58,7 @@ def stop_tracking_from_dashboard(ride_id: int):
 
 
 @tracking_bp.route("/api/tracking/<int:ride_id>/consent", methods=["POST"])
-@login_required
+@driver_required
 def toggle_tracking_consent(ride_id: int):
     payload = request.get_json(silent=True) or request.form
     raw_enable = payload.get("enable")
@@ -82,7 +85,7 @@ def toggle_tracking_consent(ride_id: int):
 
 
 @tracking_bp.route("/api/tracking/<int:ride_id>/location", methods=["POST"])
-@login_required
+@driver_required
 def push_driver_location(ride_id: int):
     payload = request.get_json(silent=True) or {}
     latitude = payload.get("latitude")

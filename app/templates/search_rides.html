@@ -3,76 +3,114 @@
 {% block content %}
 <h1 class="h3 fw-bold mb-3"><i class="bi bi-search me-2 text-success"></i>Find Available Rides</h1>
 
+<div id="maps-error-banner" class="alert alert-warning d-none" role="status"></div>
 <div class="card stat-card p-3 p-md-4 mb-4">
-    <form action="{{ url_for('rides.search') }}" method="get" class="row g-3 align-items-end">
-        <div class="col-md-4">
+    <form id="ride-search-form" action="{{ url_for('rides.search') }}" method="get" class="row g-3 align-items-end">
+        <div class="col-md-6">
             <label for="search-source" class="form-label small fw-semibold">Pickup Location</label>
-            <input type="text" class="form-control" id="search-source" name="source" value="{{ filters.source }}" placeholder="Search pickup with OpenStreetMap" autocomplete="off">
+            <input type="text" class="form-control" id="search-source" name="source" value="{{ filters.source }}" placeholder="Choose a pickup from OpenStreetMap suggestions" autocomplete="off" required>
             <input type="hidden" id="search-source-lat" name="source_lat" value="{{ filters.source_lat }}">
             <input type="hidden" id="search-source-lng" name="source_lng" value="{{ filters.source_lng }}">
         </div>
-        <div class="col-md-4">
+        <div class="col-md-6">
             <label for="search-dest" class="form-label small fw-semibold">Drop-off Location</label>
-            <input type="text" class="form-control" id="search-dest" name="destination" value="{{ filters.destination }}" placeholder="Search destination with OpenStreetMap" autocomplete="off">
+            <input type="text" class="form-control" id="search-dest" name="destination" value="{{ filters.destination }}" placeholder="Choose a destination from suggestions" autocomplete="off" required>
             <input type="hidden" id="search-dest-lat" name="dest_lat" value="{{ filters.dest_lat }}">
             <input type="hidden" id="search-dest-lng" name="dest_lng" value="{{ filters.dest_lng }}">
         </div>
 
-        <div class="card stat-card p-3 mb-4">
-            <h2 class="h6 fw-bold mb-2">Available Ride Locations</h2>
-            <div id="search-map" class="map-canvas"></div>
+        <div class="col-12">
+            <div class="card stat-card p-3">
+                <h2 class="h6 fw-bold mb-2">Passenger Route Preview</h2>
+                <div class="d-flex flex-wrap gap-2 mb-2" role="group" aria-label="Choose which passenger location to set on the map">
+                    <button type="button" id="search-select-pickup-map" class="btn btn-sm btn-success active">Select Pickup on Map</button>
+                    <button type="button" id="search-select-destination-map" class="btn btn-sm btn-outline-danger">Select Drop-off on Map</button>
+                </div>
+                <p class="form-text mb-2">Choose a location above, then click the map. Green marks pickup; red marks drop-off.</p>
+                <div id="search-map" class="map-canvas" role="application" aria-label="Passenger route preview map">
+                    <span class="map-loading-message">Loading OpenStreetMap...</span>
+                </div>
+            </div>
         </div>
-        <div class="col-md-2 col-6">
-            <label for="travel_date" class="form-label small fw-semibold">Date</label>
-            <input type="date" class="form-control" id="travel_date" name="travel_date" value="{{ filters.travel_date }}">
+        <div class="col-sm-4">
+            <label for="travel_date" class="form-label small fw-semibold">Travel Date</label>
+            <input type="date" class="form-control" id="travel_date" name="travel_date" value="{{ filters.travel_date }}" min="{{ today }}" required>
         </div>
-        <div class="col-md-1 col-6">
+        <div class="col-sm-4">
+            <label for="preferred_departure_time" class="form-label small fw-semibold">Preferred Departure Time (optional)</label>
+            <input type="time" class="form-control" id="preferred_departure_time" name="preferred_departure_time" value="{{ filters.preferred_departure_time }}">
+        </div>
+        <div class="col-sm-2 col-6">
             <label for="seats" class="form-label small fw-semibold">Seats</label>
-            <input type="number" class="form-control" id="seats" name="seats" min="1" max="8" value="{{ filters.seats }}">
+            <input type="number" class="form-control" id="seats" name="seats" min="1" max="8" value="{{ filters.seats }}" required>
         </div>
-        <div class="col-md-1">
-            <button type="submit" class="btn btn-success w-100">Go</button>
+        <div class="col-sm-2 col-6">
+            <button type="submit" class="btn btn-success w-100">Find Rides</button>
+        </div>
+        <div class="col-12">
+            <div id="search-route-summary" class="alert alert-light border mb-0" role="status" aria-live="polite" aria-busy="false">
+                <span id="search-route-spinner" class="spinner-border spinner-border-sm me-2 d-none" aria-hidden="true"></span>
+                <span id="search-route-summary-text">Select pickup and drop-off locations to preview the road route and find rides travelling in the same direction.</span>
+            </div>
         </div>
     </form>
 </div>
 
-{% if rides %}
-<div class="row g-3">
-    {% for ride in rides %}
-    <div class="col-md-6 col-lg-4">
-        <div class="card stat-card h-100 ride-map-data"
-             data-source-lat="{{ ride.source_lat }}"
-             data-source-lng="{{ ride.source_lng }}"
-             data-source-name="{{ ride.source_name }}"
-             data-destination-lat="{{ ride.destination_lat }}"
-             data-destination-lng="{{ ride.destination_lng }}"
-             data-destination-name="{{ ride.destination_name }}">
-            <div class="card-body d-flex flex-column">
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                    <span class="badge bg-success-subtle text-success">{{ ride.travel_date }} &bull; {{ ride.departure_time.strftime('%H:%M') }}</span>
-                    <span class="fw-bold text-success fs-5">${{ "%.2f"|format(ride.price_per_seat) }}</span>
-                </div>
-                <h2 class="h6 fw-bold mb-1">{{ ride.source_name }}</h2>
-                <div class="text-muted small mb-1"><i class="bi bi-arrow-down"></i></div>
-                <h2 class="h6 fw-bold mb-3">{{ ride.destination_name }}</h2>
+{% if search_error %}
+<div class="alert alert-danger" role="alert">{{ search_error }}</div>
+{% elif search_attempted and not matches %}
+<div class="card stat-card p-5 text-center text-muted">
+    <i class="bi bi-geo-alt fs-1 mb-2 text-success"></i>
+    <p class="mb-3">No rides available for your selected route and travel date. Try changing your pickup location, destination or travel date.</p>
+    <a href="#ride-search-form" class="btn btn-outline-success btn-sm align-self-center">Modify Search</a>
+</div>
+{% elif not search_attempted %}
+<div class="card stat-card p-4 text-center text-muted">
+    <p class="mb-0">Choose your pickup, drop-off and travel date to see rides that overlap your route.</p>
+</div>
+{% endif %}
 
-                <div class="small text-muted mb-3 mt-auto">
-                    <div><i class="bi bi-person me-1"></i>Driver: {{ ride.driver.full_name }}</div>
-                    <div><i class="bi bi-car-front me-1"></i>{{ ride.driver.vehicle_make_model or 'Standard Vehicle' }}</div>
-                    <div><i class="bi bi-signpost-2 me-1"></i>{{ "%.1f"|format(ride.distance_km) }} km &bull; ~{{ ride.duration_minutes }} min</div>
-                    <div><i class="bi bi-people me-1"></i>{{ ride.available_seats }} / {{ ride.total_seats }} seats available</div>
+{% if matches %}
+<h2 class="h5 fw-bold mb-3">Best Route Matches ({{ matches|length }})</h2>
+<div class="row g-3">
+    {% for match in matches %}
+    <div class="col-md-6 col-xl-4">
+        <div class="card stat-card h-100">
+            <div class="card-body d-flex flex-column">
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
+                    <span class="badge bg-success-subtle text-success">{{ match.ride.travel_date }} • {{ match.ride.departure_time.strftime('%H:%M') }}</span>
+                    <span class="fw-bold text-success fs-5">${{ "%.2f"|format(match.ride.price_per_seat) }} <span class="fs-6 fw-normal text-muted">/ seat</span></span>
                 </div>
-                <a href="{{ url_for('rides.ride_detail', ride_id=ride.id) }}" class="btn btn-success btn-sm w-100">View Route & Book</a>
+                <div class="small text-muted">Your pickup</div>
+                <h3 class="h6 fw-bold mb-1">{{ filters.source }}</h3>
+                <div class="small text-muted mt-2">Your drop-off</div>
+                <h3 class="h6 fw-bold mb-3">{{ filters.destination }}</h3>
+
+                <div class="small text-muted mb-3">
+                    <div><i class="bi bi-person me-1"></i>Driver: {{ match.ride.driver.full_name }}</div>
+                    <div><i class="bi bi-car-front me-1"></i>{{ match.ride.driver.vehicle_make_model or 'Standard Vehicle' }}</div>
+                    <div><i class="bi bi-signpost-2 me-1"></i>Your trip: {{ "%.1f"|format(match.segment_distance_km) }} km • ~{{ match.segment_duration_minutes }} min</div>
+                    <div><i class="bi bi-geo-alt me-1 text-success"></i>Pickup detour: {{ "%.1f"|format(match.pickup_detour_km) }} km</div>
+                    <div><i class="bi bi-geo-alt me-1 text-danger"></i>Drop-off detour: {{ "%.1f"|format(match.dropoff_detour_km) }} km</div>
+                    <div><i class="bi bi-people me-1"></i>{{ match.ride.available_seats }} seats available</div>
+                    <div class="mt-2">Driver route: {{ match.ride.source_name }} → {{ match.ride.destination_name }}</div>
+                </div>
+
+                <a href="{{ url_for(
+                    'rides.ride_detail',
+                    ride_id=match.ride.id,
+                    pickup_lat=filters.source_lat,
+                    pickup_lng=filters.source_lng,
+                    dropoff_lat=filters.dest_lat,
+                    dropoff_lng=filters.dest_lng,
+                    pickup_name=filters.source,
+                    dropoff_name=filters.destination,
+                    requested_travel_date=filters.travel_date
+                ) }}" class="btn btn-success btn-sm w-100 mt-auto">Book Now</a>
             </div>
         </div>
     </div>
     {% endfor %}
-</div>
-{% else %}
-<div class="card stat-card p-5 text-center text-muted">
-    <i class="bi bi-geo-alt fs-1 mb-2 text-success"></i>
-    <p class="mb-2">No scheduled rides match your search criteria.</p>
-    <a href="{{ url_for('rides.search') }}" class="btn btn-outline-success btn-sm">Clear Filters</a>
 </div>
 {% endif %}
 {% endblock %}

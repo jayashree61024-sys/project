@@ -5,19 +5,27 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
+from sqlalchemy import update
+
+from flask import Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from app.extensions import db
 from app.models import Booking, Cancellation, Notification, Ride
-from app.services.environmental_service import record_environmental_impact_for_ride
+from app.services.environmental_service import (
+    get_user_environmental_summary,
+    record_environmental_impact_for_ride,
+)
 from app.services.maps_service import haversine_km, validate_coordinates
+from app.services.route_matching_service import find_matching_rides
 from app.services.tracking_service import stop_ride_tracking
+from app.security import driver_required, passenger_required, ride_owner_required
 
 rides_bp = Blueprint("rides", __name__)
 
 
 @rides_bp.route("/api/maps/search")
+@login_required
 def map_location_search():
     query = (request.args.get("q") or "").strip()
     if len(query) < 3:
@@ -32,7 +40,7 @@ def map_location_search():
         f"https://nominatim.openstreetmap.org/search?{params}",
         headers={
             "Accept": "application/json",
-            "User-Agent": "RideLink-College-Project/1.0",
+            "User-Agent": "RideLink-Platform/1.0",
         },
     )
     try:
@@ -44,6 +52,7 @@ def map_location_search():
 
 
 @rides_bp.route("/api/maps/reverse")
+@login_required
 def map_location_reverse():
     latitude = request.args.get("lat", type=float)
     longitude = request.args.get("lng", type=float)
@@ -59,7 +68,7 @@ def map_location_reverse():
         f"https://nominatim.openstreetmap.org/reverse?{params}",
         headers={
             "Accept": "application/json",
-            "User-Agent": "RideLink-College-Project/1.0",
+            "User-Agent": "RideLink-Platform/1.0",
         },
     )
     try:
@@ -71,6 +80,7 @@ def map_location_reverse():
 
 
 @rides_bp.route("/api/maps/route")
+@login_required
 def map_route_information():
     source_lat = request.args.get("source_lat", type=float)
     source_lng = request.args.get("source_lng", type=float)
@@ -93,7 +103,7 @@ def map_route_information():
     )
     request_obj = urllib.request.Request(
         url,
-        headers={"Accept": "application/json", "User-Agent": "RideLink-College-Project/1.0"},
+        headers={"Accept": "application/json", "User-Agent": "RideLink-Platform/1.0"},
     )
     try:
         with urllib.request.urlopen(request_obj, timeout=15) as response:
@@ -113,25 +123,84 @@ def map_route_information():
 
 
 @rides_bp.route("/")
+@login_required
 def index():
-    upcoming_rides = (
-        Ride.query.filter(
-            Ride.status == "scheduled",
-            Ride.available_seats >= 1,
-            Ride.travel_date >= date.today(),
+    return redirect(url_for("rides.dashboard"))
+
+
+@rides_bp.route("/dashboard")
+@login_required
+def dashboard():
+    if current_user.can_drive():
+        rides = (
+            Ride.query.filter_by(driver_id=current_user.id)
+            .order_by(Ride.travel_date.asc(), Ride.departure_time.asc())
+            .all()
         )
-        .order_by(Ride.travel_date.asc(), Ride.departure_time.asc())
-        .limit(6)
+        active_rides = [ride for ride in rides if ride.status == "active"]
+        passenger_count = sum(
+            booking.seats_booked
+            for ride in rides
+            for booking in ride.bookings.filter(
+                Booking.status.in_(("confirmed", "completed"))
+            ).all()
+        )
+        paid_total = sum(
+            (
+                payment.amount
+                for payment in current_user.driver_payments.filter_by(
+                    payment_status="paid"
+                ).all()
+            ),
+            Decimal("0.00"),
+        )
+        return render_template(
+            "driver_dashboard.html",
+            rides=rides,
+            active_rides=active_rides,
+            passenger_count=passenger_count,
+            available_seats=sum(
+                ride.available_seats for ride in rides if ride.status == "scheduled"
+            ),
+            completed_count=sum(ride.status == "completed" for ride in rides),
+            paid_total=paid_total,
+            environmental_summary=get_user_environmental_summary(current_user.id),
+        )
+
+    bookings = (
+        Booking.query.filter_by(passenger_id=current_user.id)
+        .order_by(Booking.created_at.desc())
         .all()
     )
-    return render_template("index.html", upcoming_rides=upcoming_rides)
+    upcoming_bookings = [
+        booking for booking in bookings
+        if booking.status == "confirmed" and booking.ride.status == "scheduled"
+    ]
+    active_bookings = [
+        booking for booking in bookings
+        if booking.status == "confirmed" and booking.ride.status == "active"
+    ]
+    recent_bookings = [
+        booking for booking in bookings
+        if booking.status in ("completed", "cancelled")
+    ][:5]
+    return render_template(
+        "passenger_dashboard.html",
+        upcoming_bookings=upcoming_bookings[:5],
+        upcoming_booking_count=len(upcoming_bookings),
+        active_bookings=active_bookings,
+        recent_bookings=recent_bookings,
+        environmental_summary=get_user_environmental_summary(current_user.id),
+    )
 
 
 @rides_bp.route("/rides/search")
+@passenger_required
 def search():
     source_q = (request.args.get("source") or "").strip()
     dest_q = (request.args.get("destination") or "").strip()
     date_str = (request.args.get("travel_date") or "").strip()
+    preferred_time_str = (request.args.get("preferred_departure_time") or "").strip()
     seats_str = (request.args.get("seats") or "1").strip()
 
     source_lat = request.args.get("source_lat", type=float)
@@ -140,65 +209,102 @@ def search():
     dest_lng = request.args.get("dest_lng", type=float)
 
     try:
-        min_seats = max(1, int(seats_str))
+        min_seats = int(seats_str)
     except ValueError:
-        min_seats = 1
+        min_seats = 0
 
-    query = Ride.query.filter(
-        Ride.status == "scheduled", Ride.available_seats >= min_seats
+    search_attempted = any(
+        key in request.args
+        for key in (
+            "source",
+            "destination",
+            "source_lat",
+            "source_lng",
+            "dest_lat",
+            "dest_lng",
+            "travel_date",
+            "preferred_departure_time",
+            "seats",
+        )
     )
+    search_error = None
+    matches = []
+    if search_attempted:
+        if not (
+            source_q
+            and dest_q
+            and validate_coordinates(source_lat, source_lng)
+            and validate_coordinates(dest_lat, dest_lng)
+        ):
+            search_error = (
+                "Choose pickup and drop-off locations from the map suggestions "
+                "or select them directly on the map."
+            )
+        elif not date_str:
+            search_error = "Choose a travel date to search for suitable rides."
+        elif min_seats < 1 or min_seats > 8:
+            search_error = "Choose between 1 and 8 seats."
+        else:
+            try:
+                travel_date = datetime.strptime(date_str, "%Y-%m-%d").date()
+            except ValueError:
+                search_error = "Choose a valid travel date."
+            if not search_error and travel_date < date.today():
+                search_error = "Travel date cannot be in the past."
 
-    if date_str:
-        try:
-            parsed_date = datetime.strptime(date_str, "%Y-%m-%d").date()
-            query = query.filter(Ride.travel_date == parsed_date)
-        except ValueError:
-            flash("Invalid travel date format. Showing all upcoming dates.", "warning")
+            preferred_time = None
+            if preferred_time_str:
+                try:
+                    preferred_time = datetime.strptime(
+                        preferred_time_str, "%H:%M"
+                    ).time()
+                except ValueError:
+                    search_error = "Choose a valid preferred departure time."
 
-    candidates = query.order_by(Ride.travel_date.asc(), Ride.departure_time.asc()).all()
-
-    has_src_coords = source_lat is not None and source_lng is not None and validate_coordinates(source_lat, source_lng)
-    has_dst_coords = dest_lat is not None and dest_lng is not None and validate_coordinates(dest_lat, dest_lng)
-
-    results = []
-    for ride in candidates:
-        if has_src_coords:
-            if haversine_km(source_lat, source_lng, ride.source_lat, ride.source_lng) > 25.0:
-                continue
-        elif source_q and source_q.lower() not in ride.source_name.lower():
-            continue
-
-        if has_dst_coords:
-            if haversine_km(dest_lat, dest_lng, ride.destination_lat, ride.destination_lng) > 25.0:
-                continue
-        elif dest_q and dest_q.lower() not in ride.destination_name.lower():
-            continue
-
-        results.append(ride)
+            if not search_error:
+                matches = find_matching_rides(
+                    passenger_id=current_user.id,
+                    pickup_lat=source_lat,
+                    pickup_lng=source_lng,
+                    dropoff_lat=dest_lat,
+                    dropoff_lng=dest_lng,
+                    travel_date=travel_date,
+                    seats=min_seats,
+                    preferred_departure_time=preferred_time,
+                    departure_tolerance_minutes=current_app.config[
+                        "RIDE_MATCH_DEPARTURE_TOLERANCE_MINUTES"
+                    ],
+                    max_pickup_detour_km=current_app.config[
+                        "RIDE_MATCH_MAX_PICKUP_DETOUR_KM"
+                    ],
+                    max_dropoff_detour_km=current_app.config[
+                        "RIDE_MATCH_MAX_DROPOFF_DETOUR_KM"
+                    ],
+                )
 
     return render_template(
         "search_rides.html",
-        rides=results,
+        matches=matches,
+        search_attempted=search_attempted,
+        search_error=search_error,
+        today=date.today().isoformat(),
         filters={
             "source": source_q,
             "destination": dest_q,
             "travel_date": date_str,
+            "preferred_departure_time": preferred_time_str,
             "seats": min_seats,
-            "source_lat": source_lat or "",
-            "source_lng": source_lng or "",
-            "dest_lat": dest_lat or "",
-            "dest_lng": dest_lng or "",
+            "source_lat": source_lat if source_lat is not None else "",
+            "source_lng": source_lng if source_lng is not None else "",
+            "dest_lat": dest_lat if dest_lat is not None else "",
+            "dest_lng": dest_lng if dest_lng is not None else "",
         },
     )
 
 
 @rides_bp.route("/rides/create", methods=["GET", "POST"])
-@login_required
+@driver_required
 def create_ride():
-    if not current_user.can_drive():
-        flash("Your account role must allow driving to offer a ride. Update your profile role.", "warning")
-        return redirect(url_for("auth.profile"))
-
     if request.method == "POST":
         source_name = (request.form.get("source_name") or "").strip()
         source_place_id = (request.form.get("source_place_id") or "").strip() or None
@@ -307,7 +413,104 @@ def create_ride():
     return render_template("rides/create_ride.html", today=date.today().isoformat())
 
 
+@rides_bp.route("/rides/<int:ride_id>/edit", methods=["GET", "POST"])
+@driver_required
+@ride_owner_required
+def edit_ride(ride_id: int):
+    ride = db.session.get(Ride, ride_id)
+    if ride.status != "scheduled":
+        abort(404)
+
+    active_bookings = Booking.query.filter_by(
+        ride_id=ride.id, status="confirmed"
+    ).count()
+    if active_bookings:
+        flash("Rides with confirmed bookings cannot be edited.", "warning")
+        return redirect(url_for("rides.ride_detail", ride_id=ride.id))
+
+    if request.method == "POST":
+        errors = []
+        try:
+            travel_date = datetime.strptime(
+                (request.form.get("travel_date") or "").strip(), "%Y-%m-%d"
+            ).date()
+            if travel_date < date.today():
+                errors.append("Travel date cannot be in the past.")
+        except ValueError:
+            travel_date = None
+            errors.append("Valid travel date is required.")
+
+        try:
+            departure_time = datetime.strptime(
+                (request.form.get("departure_time") or "").strip(), "%H:%M"
+            ).time()
+        except ValueError:
+            departure_time = None
+            errors.append("Valid departure time (HH:MM) is required.")
+
+        total_seats = request.form.get("total_seats", type=int)
+        if total_seats is None or total_seats < 1 or total_seats > 8:
+            errors.append("Total seats must be between 1 and 8.")
+
+        try:
+            price_per_seat = Decimal(
+                (request.form.get("price_per_seat") or "").strip()
+            ).quantize(Decimal("0.01"))
+            if price_per_seat < 0:
+                errors.append("Price per seat cannot be negative.")
+        except (InvalidOperation, ValueError):
+            price_per_seat = None
+            errors.append("Valid price per seat is required.")
+
+        notes = (request.form.get("notes") or "").strip()
+        if len(notes) > 500:
+            errors.append("Ride notes cannot exceed 500 characters.")
+
+        if errors:
+            for error in errors:
+                flash(error, "danger")
+            return render_template(
+                "rides/edit_ride.html", ride=ride, today=date.today().isoformat()
+            ), 400
+
+        has_confirmed_bookings = db.session.query(Booking.id).filter(
+            Booking.ride_id == ride.id, Booking.status == "confirmed"
+        ).exists()
+        result = db.session.execute(
+            update(Ride)
+            .where(
+                Ride.id == ride.id,
+                Ride.status == "scheduled",
+                ~has_confirmed_bookings,
+            )
+            .values(
+                travel_date=travel_date,
+                departure_time=departure_time,
+                total_seats=total_seats,
+                available_seats=total_seats,
+                price_per_seat=price_per_seat,
+                notes=notes or None,
+            )
+            .execution_options(synchronize_session=False)
+        )
+        if result.rowcount != 1:
+            db.session.rollback()
+            flash(
+                "This ride can no longer be edited because it has bookings or has started.",
+                "warning",
+            )
+            return redirect(url_for("rides.ride_detail", ride_id=ride.id))
+        db.session.commit()
+        flash("Ride details updated.", "success")
+        return redirect(url_for("rides.ride_detail", ride_id=ride.id))
+
+    return render_template(
+        "rides/edit_ride.html", ride=ride, today=date.today().isoformat()
+    )
+
+
 @rides_bp.route("/rides/<int:ride_id>")
+@login_required
 def ride_detail(ride_id: int):
     ride = db.session.get(Ride, ride_id)
     if ride is None:
@@ -315,6 +518,37 @@ def ride_detail(ride_id: int):
 
     user_booking = None
     confirmed_bookings = []
+    pickup_lat = request.args.get("pickup_lat", type=float)
+    pickup_lng = request.args.get("pickup_lng", type=float)
+    dropoff_lat = request.args.get("dropoff_lat", type=float)
+    dropoff_lng = request.args.get("dropoff_lng", type=float)
+    has_selected_segment = all(
+        validate_coordinates(latitude, longitude)
+        for latitude, longitude in (
+            (pickup_lat, pickup_lng),
+            (dropoff_lat, dropoff_lng),
+        )
+    )
+    booking_route = {
+        "pickup_lat": pickup_lat if has_selected_segment else ride.source_lat,
+        "pickup_lng": pickup_lng if has_selected_segment else ride.source_lng,
+        "dropoff_lat": dropoff_lat if has_selected_segment else ride.destination_lat,
+        "dropoff_lng": dropoff_lng if has_selected_segment else ride.destination_lng,
+        "pickup_name": (
+            request.args.get("pickup_name", "").strip()
+            if has_selected_segment
+            else ride.source_name
+        ),
+        "dropoff_name": (
+            request.args.get("dropoff_name", "").strip()
+            if has_selected_segment
+            else ride.destination_name
+        ),
+        "requested_travel_date": (
+            request.args.get("requested_travel_date", "").strip()
+            or ride.travel_date.isoformat()
+        ),
+    }
     if current_user.is_authenticated:
         user_booking = Booking.query.filter(
             Booking.ride_id == ride.id,
@@ -333,17 +567,17 @@ def ride_detail(ride_id: int):
         ride=ride,
         user_booking=user_booking,
         confirmed_bookings=confirmed_bookings,
+        booking_route=booking_route,
     )
 
 
 @rides_bp.route("/rides/<int:ride_id>/start", methods=["POST"])
-@login_required
+@driver_required
+@ride_owner_required
 def start_ride(ride_id: int):
     ride = db.session.get(Ride, ride_id)
     if ride is None:
         abort(404)
-    if ride.driver_id != current_user.id:
-        abort(403)
     if ride.status != "scheduled":
         flash("Only scheduled rides can be started.", "warning")
         return redirect(url_for("rides.ride_detail", ride_id=ride.id))
@@ -373,13 +607,12 @@ def start_ride(ride_id: int):
 
 
 @rides_bp.route("/rides/<int:ride_id>/complete", methods=["POST"])
-@login_required
+@driver_required
+@ride_owner_required
 def complete_ride(ride_id: int):
     ride = db.session.get(Ride, ride_id)
     if ride is None:
         abort(404)
-    if ride.driver_id != current_user.id:
-        abort(403)
     if ride.status not in ("scheduled", "active"):
         flash("Only scheduled or active rides can be marked completed.", "warning")
         return redirect(url_for("rides.ride_detail", ride_id=ride.id))
