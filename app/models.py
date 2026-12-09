@@ -3,6 +3,7 @@ from decimal import Decimal
 import hashlib
 from flask_login import UserMixin
 from sqlalchemy import CheckConstraint, Index, UniqueConstraint, text
+from sqlalchemy.ext.hybrid import hybrid_property
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from app.extensions import db, login_manager
@@ -43,7 +44,10 @@ class User(UserMixin, db.Model):
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
 
     __table_args__ = (
-        CheckConstraint("role IN ('driver', 'passenger', 'both')", name="ck_users_role"),
+        CheckConstraint(
+            "role IN ('driver', 'passenger', 'both', 'admin')",
+            name="ck_users_role",
+        ),
     )
 
     rides_driven = db.relationship(
@@ -81,6 +85,14 @@ class User(UserMixin, db.Model):
     def is_active(self):
         return self.is_active_account and not self.is_blocked
 
+    @hybrid_property
+    def is_admin(self) -> bool:
+        return self.role == "admin" or self.is_admin_account
+
+    @is_admin.expression
+    def is_admin(cls):
+        return (cls.role == "admin") | cls.is_admin_account.is_(True)
+
     def set_password(self, password: str) -> None:
         self.password_hash = generate_password_hash(password)
 
@@ -88,10 +100,10 @@ class User(UserMixin, db.Model):
         return check_password_hash(self.password_hash, password)
 
     def can_drive(self) -> bool:
-        return not self.is_admin_account
+        return not self.is_admin and self.role in ("driver", "both")
 
     def can_book(self) -> bool:
-        return not self.is_admin_account
+        return not self.is_admin and self.role in ("passenger", "driver", "both")
 
 
 class LoginAttempt(db.Model):

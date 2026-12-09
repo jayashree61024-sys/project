@@ -20,6 +20,7 @@ from tests.conftest import create_ride, create_user, login_as
 
 def create_admin(email="admin@example.com"):
     administrator = create_user(email, "Platform Admin")
+    administrator.role = "admin"
     administrator.is_admin_account = True
     db.session.commit()
     return administrator
@@ -47,21 +48,21 @@ def test_guest_home_and_role_specific_navigation(client, app):
     passenger_home = client.get("/")
     assert b"Find Your Ride" in passenger_home.data
     assert b"Offer a Ride" not in passenger_home.data
-    assert b"My Bookings" in passenger_home.data
-    assert b"My Rides" not in passenger_home.data
+    assert b"My Rides &amp; Bookings" in passenger_home.data
     assert b"Find Rides" in passenger_home.data
     denied = client.get("/rides/create", follow_redirects=True)
-    assert b"Switch to Driver Mode" in denied.data
+    assert b"cannot access driver features" in denied.data.lower()
 
     login_as(client, driver_email)
     driver_home = client.get("/")
     assert b"Offer a Ride" in driver_home.data
-    assert b"Find Your Ride" not in driver_home.data
+    assert b"Find Your Ride" in driver_home.data
     assert b"My Rides" in driver_home.data
-    assert b"Find Rides" not in driver_home.data
+    assert b"Find Rides" in driver_home.data
     assert b'href="/rides/create"' in driver_home.data
-    denied = client.get("/rides/search", follow_redirects=True)
-    assert b"Switch to Passenger Mode" in denied.data
+    searchable = client.get("/rides/search")
+    assert searchable.status_code == 200
+    assert b"Find Available Rides" in searchable.data
 
 
 def test_only_admin_accounts_can_open_admin_routes(client, app):
@@ -91,16 +92,16 @@ def test_admin_verifies_driver_before_ride_creation(client, app):
         driver_id = driver.id
         db.session.commit()
 
-    login_as(client, "verification-driver@example.com", mode="passenger")
-    wrong_mode = client.post(
+    login_as(client, "verification-driver@example.com")
+    unverified_creation = client.post(
         "/rides/create",
         data={"source_name": "Unauthorized", "destination_name": "No Ride"},
     )
-    assert wrong_mode.status_code == 302
+    assert unverified_creation.status_code == 302
     with app.app_context():
         assert Ride.query.filter_by(driver_id=driver_id).count() == 0
 
-    login_as(client, "verification-driver@example.com", mode="driver")
+    login_as(client, "verification-driver@example.com")
     request_result = client.post(
         "/profile",
         data={
@@ -134,7 +135,7 @@ def test_admin_verifies_driver_before_ride_creation(client, app):
             entity_type="user", entity_id=driver_id
         ).count() == 1
 
-    login_as(client, "verification-driver@example.com", mode="driver")
+    login_as(client, "verification-driver@example.com")
     created = client.post(
         "/rides/create",
         data={
@@ -158,7 +159,7 @@ def test_admin_verifies_driver_before_ride_creation(client, app):
         assert len(own_rides) == 1
         assert db.session.get(User, driver_id).email == "verification-driver@example.com"
 
-    login_as(client, "verification-driver@example.com", mode="passenger")
+    login_as(client, "verification-driver@example.com")
     booked = client.post(
         f"/rides/{other_ride_id}/book",
         data={"seats_booked": "1", "payment_method": "cash"},
@@ -171,12 +172,11 @@ def test_admin_verifies_driver_before_ride_creation(client, app):
 
     passenger_history = client.get("/my-rides")
     assert b"Bengaluru MG Road" in passenger_history.data
-    assert b"Central Station" not in passenger_history.data
+    assert b"Central Station" in passenger_history.data
 
-    login_as(client, "verification-driver@example.com", mode="driver")
     driver_history = client.get("/my-rides")
     assert b"Central Station" in driver_history.data
-    assert b"Bengaluru MG Road" not in driver_history.data
+    assert b"Bengaluru MG Road" in driver_history.data
 
 
 def test_admin_dashboard_uses_database_data_and_management_actions(client, app):

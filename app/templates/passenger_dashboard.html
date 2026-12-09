@@ -9,11 +9,6 @@
     </div>
     <div class="d-flex flex-wrap gap-2">
         <a class="btn btn-success px-4" href="{{ url_for('rides.search') }}"><i class="bi bi-search me-2"></i>Find a ride</a>
-        <form method="post" action="{{ url_for('auth.switch_mode') }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input type="hidden" name="mode" value="driver">
-            <button class="btn btn-outline-success px-4" type="submit">Switch to Driver Mode</button>
-        </form>
     </div>
 </section>
 

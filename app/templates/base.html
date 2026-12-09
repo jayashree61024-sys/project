@@ -27,11 +27,11 @@
                 <ul class="navbar-nav me-auto mb-2 mb-lg-0">
                     {% if current_user.is_authenticated %}
                     <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('admin.dashboard') if current_user.is_admin_account else url_for('rides.dashboard') }}">
-                            {% if current_user.is_admin_account %}Dashboard{% else %}Home{% endif %}
+                        <a class="nav-link" href="{{ url_for('admin.dashboard') if current_user.is_admin else url_for('rides.dashboard') }}">
+                            {% if current_user.is_admin %}Dashboard{% else %}Home{% endif %}
                         </a>
                     </li>
-                    {% if current_user.is_admin_account %}
+                    {% if current_user.is_admin %}
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('admin.users') }}">
                             <i class="bi bi-people me-1"></i>Users
@@ -47,24 +47,20 @@
                             <i class="bi bi-journal-check me-1"></i>Bookings
                         </a>
                     </li>
-                    {% elif operating_mode == 'passenger' %}
+                    {% else %}
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('rides.search') }}"><i class="bi bi-search me-1"></i>Find Rides</a>
                     </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('rides.my_rides') }}"><i class="bi bi-journal-check me-1"></i>My Bookings</a>
-                    </li>
-                    {% elif operating_mode == 'driver' %}
-                    {% if current_user.driver_verified %}
+                    {% if current_user.can_drive() and current_user.driver_verified %}
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('rides.create_ride') }}"><i class="bi bi-plus-circle me-1"></i>Offer a Ride</a>
                     </li>
                     {% endif %}
                     <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('rides.my_rides') }}"><i class="bi bi-car-front me-1"></i>My Rides</a>
+                        <a class="nav-link" href="{{ url_for('rides.my_rides') }}"><i class="bi bi-journal-check me-1"></i>My Rides &amp; Bookings</a>
                     </li>
                     {% endif %}
-                    {% if not current_user.is_admin_account %}
+                    {% if not current_user.is_admin %}
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('messages.inbox') }}">
                             <i class="bi bi-chat-dots me-1"></i>Messages
@@ -100,7 +96,7 @@
                 </ul>
                 <ul class="navbar-nav ms-auto align-items-lg-center">
                     {% if current_user.is_authenticated %}
-                    {% if not current_user.is_admin_account %}
+                    {% if not current_user.is_admin %}
                     <li class="nav-item me-lg-2">
                         <a class="nav-link" href="{{ url_for('notifications.list_notifications') }}">
                             <i class="bi bi-bell me-1"></i>Alerts
@@ -115,29 +111,17 @@
                             <i class="bi bi-person-circle me-1"></i>{{ current_user.full_name }}
                         </a>
                         <ul class="dropdown-menu dropdown-menu-end">
-                            <li class="dropdown-header">{{ 'Administrator' if current_user.is_admin_account else operating_mode|title ~ ' Mode' }}</li>
-                            {% if current_user.is_admin_account %}
+                            <li class="dropdown-header">
+                                {% if current_user.is_admin %}Administrator
+                                {% elif current_user.can_drive() and current_user.can_book() %}Driver + Passenger Account
+                                {% elif current_user.can_drive() %}Driver Account
+                                {% else %}Passenger Account{% endif %}
+                            </li>
+                            {% if current_user.is_admin %}
                             <li><a class="dropdown-item" href="{{ url_for('admin.settings') }}">Admin Settings</a></li>
                             {% else %}
                             <li><a class="dropdown-item" href="{{ url_for('auth.profile') }}">My Profile</a></li>
                             <li><a class="dropdown-item" href="{{ url_for('auth.profile', _anchor='vehicle-details') }}">Driver details & verification</a></li>
-                            {% if operating_mode == 'passenger' %}
-                            <li>
-                                <form method="post" action="{{ url_for('auth.switch_mode') }}">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                    <input type="hidden" name="mode" value="driver">
-                                    <button class="dropdown-item" type="submit">Switch to Driver Mode</button>
-                                </form>
-                            </li>
-                            {% else %}
-                            <li>
-                                <form method="post" action="{{ url_for('auth.switch_mode') }}">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                    <input type="hidden" name="mode" value="passenger">
-                                    <button class="dropdown-item" type="submit">Switch to Passenger Mode</button>
-                                </form>
-                            </li>
-                            {% endif %}
                             {% endif %}
                             <li><hr class="dropdown-divider"></li>
                             <li>

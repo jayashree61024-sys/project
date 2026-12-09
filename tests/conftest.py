@@ -95,19 +95,10 @@ def create_ride(
     return ride
 
 
-def login_as(
-    client, email: str, password: str = "secret123", mode: str | None = None
-):
+def login_as(client, email: str, password: str = "secret123"):
     client.post("/logout")
-    response = client.post(
+    return client.post(
         "/login",
         data={"email": email, "password": password},
         follow_redirects=True,
     )
-    if mode in ("passenger", "driver"):
-        response = client.post(
-            "/switch-mode",
-            data={"mode": mode},
-            follow_redirects=True,
-        )
-    return response

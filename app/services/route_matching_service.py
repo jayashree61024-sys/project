@@ -1,13 +1,30 @@
 import json
 import math
+import re
+import unicodedata
 from dataclasses import dataclass
-from datetime import date, time
+from datetime import date, datetime, time
+from difflib import SequenceMatcher
 
-from app.models import Ride
+from sqlalchemy import and_, or_
+
+from app.models import Ride, User
 from app.services.maps_service import haversine_km, validate_coordinates
 
 EARTH_RADIUS_KM = 6371.0
 MIN_PASSENGER_SEGMENT_KM = 0.05
+LOCATION_ALIASES = {
+    "btm": "btm layout",
+    "electronic city": "electronic city",
+    "electronics city": "electronic city",
+    "kssem": "kssem college",
+    "ks school of engineering and management": "kssem college",
+    "mahatma gandhi road": "mg road",
+    "m g road": "mg road",
+    "kempegowda bus station": "majestic",
+    "kempegowda bus stand": "majestic",
+    "majestic bus station": "majestic",
+}
 
 
 @dataclass(frozen=True)
@@ -24,6 +41,34 @@ class RideRouteMatch:
     segment_distance_km: float
     segment_duration_minutes: int
     departure_delta_minutes: int | None
+
+
+def _normalized_location_name(name: str | None) -> str:
+    if not name:
+        return ""
+    name = name.split(",", 1)[0]
+    normalized = unicodedata.normalize("NFKD", name)
+    normalized = normalized.encode("ascii", "ignore").decode("ascii").casefold()
+    normalized = re.sub(
+        r"\b(?:bangalore|bengaluru|karnataka|india|urban|district)\b",
+        " ",
+        normalized,
+    )
+    normalized = re.sub(r"[^a-z0-9]+", " ", normalized)
+    normalized = " ".join(normalized.split())
+    return LOCATION_ALIASES.get(normalized, normalized)
+
+
+def _same_location(search_name: str | None, ride_name: str) -> bool:
+    search = _normalized_location_name(search_name)
+    ride = _normalized_location_name(ride_name)
+    if not search or not ride:
+        return False
+    if search == ride:
+        return True
+    return min(len(search), len(ride)) >= 5 and SequenceMatcher(
+        None, search, ride
+    ).ratio() >= 0.88
 
 
 def _route_coordinates(ride: Ride) -> list[tuple[float, float]]:
@@ -185,24 +230,34 @@ def match_ride_segment(
 def find_matching_rides(
     *,
     passenger_id: int | None = None,
-    pickup_lat: float,
-    pickup_lng: float,
-    dropoff_lat: float,
-    dropoff_lng: float,
     travel_date: date,
     seats: int,
     preferred_departure_time: time | None = None,
     departure_tolerance_minutes: int = 120,
     max_pickup_detour_km: float = 5.0,
     max_dropoff_detour_km: float = 5.0,
+    pickup_name: str | None = None,
+    dropoff_name: str | None = None,
+    pickup_lat: float | None = None,
+    pickup_lng: float | None = None,
+    dropoff_lat: float | None = None,
+    dropoff_lng: float | None = None,
 ) -> list[RideRouteMatch]:
-    """Find scheduled rides whose saved road geometry includes the passenger segment."""
+    """Find future scheduled rides by road geometry or normalized endpoint names."""
+    now = datetime.now()
     query = Ride.query.filter(
         Ride.status == "scheduled",
         Ride.started_at.is_(None),
         Ride.travel_date == travel_date,
         Ride.available_seats >= seats,
-        Ride.encoded_polyline.isnot(None),
+        Ride.driver.has(User.driver_verified.is_(True)),
+        or_(
+            Ride.travel_date > now.date(),
+            and_(
+                Ride.travel_date == now.date(),
+                Ride.departure_time > now.time(),
+            ),
+        ),
     )
     if passenger_id is not None:
         query = query.filter(Ride.driver_id != passenger_id)
@@ -222,26 +277,43 @@ def find_matching_rides(
             if departure_delta > departure_tolerance_minutes:
                 continue
 
-        route_match = match_ride_segment(
-            ride,
-            pickup_lat,
-            pickup_lng,
-            dropoff_lat,
-            dropoff_lng,
-            max_pickup_detour_km,
-            max_dropoff_detour_km,
+        coordinates_available = all(
+            validate_coordinates(latitude, longitude)
+            for latitude, longitude in (
+                (pickup_lat, pickup_lng),
+                (dropoff_lat, dropoff_lng),
+            )
         )
-        if route_match is None:
+        route_match = None
+        if coordinates_available:
+            route_match = match_ride_segment(
+                ride,
+                pickup_lat,
+                pickup_lng,
+                dropoff_lat,
+                dropoff_lng,
+                max_pickup_detour_km,
+                max_dropoff_detour_km,
+            )
+
+        if route_match is not None:
+            pickup_detour, dropoff_detour, segment_route_length = route_match
+            route = _route_coordinates(ride)
+            full_route_length = sum(
+                haversine_km(*start, *end) for start, end in zip(route, route[1:])
+            )
+            if full_route_length <= 0:
+                full_route_length = ride.distance_km
+            route_fraction = min(1.0, segment_route_length / full_route_length)
+        elif _same_location(pickup_name, ride.source_name) and _same_location(
+            dropoff_name, ride.destination_name
+        ):
+            pickup_detour = 0.0
+            dropoff_detour = 0.0
+            route_fraction = 1.0
+        else:
             continue
 
-        pickup_detour, dropoff_detour, segment_route_length = route_match
-        route = _route_coordinates(ride)
-        full_route_length = sum(
-            haversine_km(*start, *end) for start, end in zip(route, route[1:])
-        )
-        if full_route_length <= 0:
-            continue
-        route_fraction = min(1.0, segment_route_length / full_route_length)
         matches.append(
             RideRouteMatch(
                 ride=ride,

@@ -58,7 +58,7 @@ def _dashboard_context():
     start_day = today - timedelta(days=6)
     start_datetime = datetime.combine(start_day, time.min)
 
-    users = User.query.filter(User.is_admin_account.is_(False))
+    users = User.query.filter(User.is_admin.is_(False))
     ride_counts = dict(
         db.session.query(func.date(Ride.created_at), func.count(Ride.id))
         .filter(Ride.created_at >= start_datetime)
@@ -74,7 +74,7 @@ def _dashboard_context():
     passenger_registration_rows = (
         db.session.query(func.date(User.created_at), func.count(User.id))
         .filter(
-            User.is_admin_account.is_(False),
+            User.is_admin.is_(False),
             User.created_at >= start_datetime,
         )
         .group_by(func.date(User.created_at))
@@ -86,7 +86,7 @@ def _dashboard_context():
             func.date(User.driver_verified_at), func.count(User.id)
         )
         .filter(
-            User.is_admin_account.is_(False),
+            User.is_admin.is_(False),
             User.driver_verified_at.isnot(None),
             User.driver_verified_at >= start_datetime,
         )
@@ -232,10 +232,10 @@ def users():
     role_filter = (request.args.get("role") or "").strip()
     query = User.query
     if role_filter == "admin":
-        query = query.filter(User.is_admin_account.is_(True))
+        query = query.filter(User.is_admin.is_(True))
     elif role_filter == "driver":
         query = query.filter(
-            User.is_admin_account.is_(False),
+            User.is_admin.is_(False),
             or_(
                 User.driver_verified.is_(True),
                 User.driver_verification_requested.is_(True),
@@ -243,7 +243,7 @@ def users():
             ),
         )
     elif role_filter == "passenger":
-        query = query.filter(User.is_admin_account.is_(False))
+        query = query.filter(User.is_admin.is_(False))
     elif role_filter not in ("", "all"):
         role_filter = "all"
     if search:
@@ -281,7 +281,7 @@ def update_user_account(user_id: int):
     user = db.session.get(User, user_id)
     if user is None:
         abort(404)
-    if user.is_admin_account or user.id == current_user.id:
+    if user.is_admin or user.id == current_user.id:
         abort(403)
 
     operation = (request.form.get("operation") or "").strip()
@@ -312,7 +312,7 @@ def update_driver_verification(user_id: int):
     user = db.session.get(User, user_id)
     if user is None:
         abort(404)
-    if user.is_admin_account:
+    if user.is_admin:
         abort(403)
 
     operation = (request.form.get("operation") or "").strip()

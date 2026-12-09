@@ -24,33 +24,19 @@
                         <i class="bi bi-plus-circle me-2"></i>Offer a Ride
                     </a>
                     {% else %}
-                    {% if operating_mode == 'passenger' %}
+                    {% if current_user.can_book() %}
                     <a class="btn btn-light btn-lg text-success fw-semibold px-4" href="{{ find_ride_url }}">
                         <i class="bi bi-search me-2"></i>Find Your Ride
                     </a>
-                    <form method="post" action="{{ url_for('auth.switch_mode') }}">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <input type="hidden" name="mode" value="driver">
-                        <button class="btn btn-outline-light btn-lg fw-semibold px-4" type="submit">Switch to Driver Mode</button>
-                    </form>
-                    {% elif current_user.driver_verified %}
+                    {% endif %}
+                    {% if current_user.can_drive() and current_user.driver_verified %}
                     <a class="btn btn-outline-light btn-lg fw-semibold px-4" href="{{ offer_ride_url }}">
                         <i class="bi bi-plus-circle me-2"></i>Offer a Ride
                     </a>
-                    <form method="post" action="{{ url_for('auth.switch_mode') }}">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <input type="hidden" name="mode" value="passenger">
-                        <button class="btn btn-light btn-lg text-success fw-semibold px-4" type="submit">Switch to Passenger Mode</button>
-                    </form>
-                    {% else %}
+                    {% elif current_user.can_drive() %}
                     <a class="btn btn-light btn-lg text-success fw-semibold px-4" href="{{ url_for('auth.profile', _anchor='vehicle-details') }}">
                         <i class="bi bi-shield-check me-2"></i>Complete Driver Verification
                     </a>
-                    <form method="post" action="{{ url_for('auth.switch_mode') }}">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <input type="hidden" name="mode" value="passenger">
-                        <button class="btn btn-outline-light btn-lg fw-semibold px-4" type="submit">Switch to Passenger Mode</button>
-                    </form>
                     {% endif %}
                     {% endif %}
                 </div>

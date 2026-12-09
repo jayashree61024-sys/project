@@ -7,7 +7,8 @@ from app.extensions import db
 from app.models import User
 
 
-DEMO_ADMIN_EMAIL = "admin@ridelink.com"
+DEMO_ADMIN_EMAIL = "admin@gmail.com"
+DEMO_ADMIN_PASSWORD = "Admin@123456"
 
 
 def create_demo_admin(password: str, app: Flask | None = None) -> bool:
@@ -28,17 +29,15 @@ def create_demo_admin(password: str, app: Flask | None = None) -> bool:
     with app.app_context():
         existing_user = User.query.filter_by(email=DEMO_ADMIN_EMAIL).first()
         if existing_user is not None:
-            if existing_user.is_admin_account:
-                return False
-            raise RuntimeError(
-                f"{DEMO_ADMIN_EMAIL} already belongs to a non-admin account; "
-                "it was not changed."
-            )
+            existing_user.role = "admin"
+            existing_user.is_admin_account = True
+            db.session.commit()
+            return False
 
         administrator = User(
             full_name="RideLink Administrator",
             email=DEMO_ADMIN_EMAIL,
-            role="both",
+            role="admin",
             is_admin_account=True,
         )
         administrator.set_password(password)
@@ -48,10 +47,15 @@ def create_demo_admin(password: str, app: Flask | None = None) -> bool:
 
 
 def main() -> None:
-    password = getpass("Admin password (enter Admin@123 for the demo): ")
-    confirmation = getpass("Confirm admin password: ")
-    if password != confirmation:
-        raise SystemExit("Passwords do not match.")
+    password = getpass(
+        "Admin password (press Enter to use the RideLink demo default): "
+    )
+    if not password:
+        password = DEMO_ADMIN_PASSWORD
+    else:
+        confirmation = getpass("Confirm admin password: ")
+        if password != confirmation:
+            raise SystemExit("Passwords do not match.")
 
     try:
         created = create_demo_admin(password)
@@ -61,7 +65,10 @@ def main() -> None:
     if created:
         print(f"Admin account created for {DEMO_ADMIN_EMAIL}.")
     else:
-        print(f"Admin account {DEMO_ADMIN_EMAIL} already exists; no changes made.")
+        print(
+            f"Admin account {DEMO_ADMIN_EMAIL} already exists; admin access was "
+            "ensured and the password was unchanged."
+        )
 
 
 if __name__ == "__main__":

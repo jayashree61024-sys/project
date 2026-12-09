@@ -3,12 +3,67 @@ import re
 import click
 from flask import Flask, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, logout_user
-from sqlalchemy import inspect, text
+from sqlalchemy import MetaData, inspect, text
+from sqlalchemy.schema import CreateIndex, CreateTable
 
 from app.extensions import csrf, db, login_manager
 from app.models import Message, Notification, User
-from app.security import current_operating_mode
 from config import Config
+
+
+def _migrate_sqlite_admin_role() -> None:
+    """Allow the explicit admin role while preserving existing SQLite user rows."""
+    if db.engine.dialect.name != "sqlite":
+        return
+
+    connection = db.engine.raw_connection()
+    cursor = connection.cursor()
+    try:
+        cursor.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'"
+        )
+        table_sql = cursor.fetchone()[0]
+        if table_sql and "'admin'" not in table_sql.lower():
+            cursor.execute("PRAGMA foreign_keys=OFF")
+            cursor.execute("BEGIN")
+
+            migration_metadata = MetaData()
+            migration_table = User.__table__.to_metadata(
+                migration_metadata, name="users_admin_role_migration"
+            )
+            create_table = str(
+                CreateTable(migration_table).compile(dialect=db.engine.dialect)
+            )
+            cursor.execute(create_table)
+
+            preparer = db.engine.dialect.identifier_preparer
+            column_names = ", ".join(
+                preparer.quote(column.name) for column in User.__table__.columns
+            )
+            cursor.execute(
+                f'INSERT INTO "users_admin_role_migration" ({column_names}) '
+                f' SELECT {column_names} FROM "users"'
+            )
+            cursor.execute('DROP TABLE "users"')
+            cursor.execute(
+                'ALTER TABLE "users_admin_role_migration" RENAME TO "users"'
+            )
+            for index in User.__table__.indexes:
+                cursor.execute(
+                    str(CreateIndex(index).compile(dialect=db.engine.dialect))
+                )
+
+        cursor.execute(
+            "UPDATE users SET role = 'admin', is_admin_account = 1 "
+            "WHERE is_admin_account = 1 OR role = 'admin'"
+        )
+        connection.commit()
+    finally:
+        if connection.in_transaction:
+            connection.rollback()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+        connection.close()
 
 
 def create_app(config_class=Config) -> Flask:
@@ -72,12 +127,14 @@ def create_app(config_class=Config) -> Flask:
         return {
             "unread_messages_count": unread_messages,
             "unread_notifications_count": unread_notifications,
-            "operating_mode": current_operating_mode(),
         }
 
     @app.cli.command("create-admin")
     def create_admin():
         """Create a non-public administrator account using interactive prompts."""
+        if db.session.query(User.is_admin).filter(User.is_admin.is_(True)).first():
+            raise click.ClickException("An Admin account already exists.")
+
         email = click.prompt("Administrator email").strip().lower()
         full_name = click.prompt("Administrator name").strip()
         password = click.prompt(
@@ -106,7 +163,7 @@ def create_app(config_class=Config) -> Flask:
         administrator = User(
             full_name=full_name,
             email=email,
-            role="both",
+            role="admin",
             is_admin_account=True,
         )
         administrator.set_password(password)
@@ -188,5 +245,6 @@ def create_app(config_class=Config) -> Flask:
                 connection.execute(
                     text("ALTER TABLE users ADD COLUMN driver_verified_at DATETIME")
                 )
+        _migrate_sqlite_admin_role()
 
     return app

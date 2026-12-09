@@ -40,4 +40,27 @@
         </p>
     </section>
 </div>
+{% if login_error_modal %}
+<div class="modal fade" id="loginErrorModal" tabindex="-1" aria-labelledby="loginErrorModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="loginErrorModalTitle">{{ login_error_modal.title }}</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">{{ login_error_modal.message }}</div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-success" data-bs-dismiss="modal">Got it</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+{% block extra_js %}
+{% if login_error_modal %}
+<script>
+    bootstrap.Modal.getOrCreateInstance(document.getElementById("loginErrorModal")).show();
+</script>
+{% endif %}
 {% endblock %}

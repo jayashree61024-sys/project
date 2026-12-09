@@ -26,7 +26,7 @@
                     <button type="button" id="search-select-pickup-map" class="btn btn-sm btn-success active">Select Pickup on Map</button>
                     <button type="button" id="search-select-destination-map" class="btn btn-sm btn-outline-danger">Select Drop-off on Map</button>
                 </div>
-                <p class="form-text mb-2">Choose a location above, then click the map. Green marks pickup; red marks drop-off.</p>
+                <p class="form-text mb-2">Choose a suggestion or click the map for route matching, or enter exact location names to search without coordinates.</p>
                 <div id="search-map" class="map-canvas" role="application" aria-label="Passenger route preview map">
                     <span class="map-loading-message">Loading OpenStreetMap...</span>
                 </div>
@@ -106,7 +106,7 @@
                     pickup_name=filters.source,
                     dropoff_name=filters.destination,
                     requested_travel_date=filters.travel_date
-                ) }}" class="btn btn-success btn-sm w-100 mt-auto">Book Now</a>
+                ) }}" class="btn btn-success btn-sm w-100 mt-auto">Book Ride</a>
             </div>
         </div>
     </div>

@@ -15,11 +15,9 @@
             <i class="bi bi-shield-check me-2"></i>Complete driver verification
         </a>
         {% endif %}
-        <form method="post" action="{{ url_for('auth.switch_mode') }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input type="hidden" name="mode" value="passenger">
-            <button class="btn btn-outline-success px-4" type="submit">Switch to Passenger Mode</button>
-        </form>
+        <a class="btn btn-outline-primary px-4" href="{{ url_for('rides.search') }}">
+                <i class="bi bi-person-walking me-2"></i>Travel as Passenger
+        </a>
     </div>
 </section>
 

@@ -35,6 +35,11 @@ def test_admin_schema_upgrade_preserves_existing_user_records(tmp_path: Path):
                 'passenger', 1, '2025-01-15 12:00:00')
         """
     )
+    connection.execute(
+        "CREATE TABLE user_refs (id INTEGER PRIMARY KEY, user_id INTEGER "
+        "NOT NULL REFERENCES users(id))"
+    )
+    connection.execute("INSERT INTO user_refs (id, user_id) VALUES (1, 7)")
     connection.commit()
     connection.close()
 
@@ -55,5 +60,25 @@ def test_admin_schema_upgrade_preserves_existing_user_records(tmp_path: Path):
         assert existing_user.driver_verified is False
         assert existing_user.driver_verification_requested is False
         assert existing_user.driver_verified_at is None
+        administrator = User(
+            full_name="Migrated Administrator",
+            email="admin@example.com",
+            password_hash="hashed",
+            role="admin",
+            is_admin_account=True,
+        )
+        db.session.add(administrator)
+        db.session.commit()
         db.session.remove()
         db.engine.dispose()
+
+    connection = sqlite3.connect(database_path)
+    user_schema = connection.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='users'"
+    ).fetchone()[0]
+    assert "'admin'" in user_schema
+    assert connection.execute(
+        "SELECT users.email FROM user_refs JOIN users ON users.id = user_refs.user_id"
+    ).fetchone()[0] == "existing@example.com"
+    assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+    connection.close()

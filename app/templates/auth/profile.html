@@ -18,8 +18,8 @@
                 </div>
                 <div class="mb-3">
                     <label class="form-label">Account capabilities</label>
-                    <input class="form-control" value="{{ 'Administrator' if current_user.is_admin_account else 'Passenger and Driver' }}" disabled>
-                    <div class="form-text">{% if current_user.is_admin_account %}Administrator permissions are separate from passenger and driver modes.{% else %}Your account supports both modes. Use Switch Mode to change your dashboard.{% endif %}</div>
+                    <input class="form-control" value="{{ 'Administrator' if current_user.is_admin else 'Driver and Passenger' if current_user.can_drive() and current_user.can_book() else 'Driver' if current_user.can_drive() else 'Passenger' }}" disabled>
+                    <div class="form-text">{% if current_user.is_admin %}Administrator permissions are separate from travel accounts.{% else %}Search and booking are available alongside your driver capabilities without changing your account role.{% endif %}</div>
                 </div>
                 <div class="mb-3">
                     <label for="phone_number" class="form-label">Phone Number (Private)</label>
@@ -29,7 +29,7 @@
                 <h2 class="h6 fw-bold mt-4" id="vehicle-details">Vehicle details</h2>
                 <div class="alert {% if current_user.driver_verified %}alert-success{% elif current_user.driver_verification_requested %}alert-info{% else %}alert-warning{% endif %} py-2">
                     {% if current_user.driver_verified %}
-                    Driver profile verified. You can offer rides in Driver Mode.
+                    Driver profile verified. You can offer rides from your account.
                     {% elif current_user.driver_verification_requested %}
                     Verification request submitted. Ride publishing will be enabled after administrator approval.
                     {% else %}

@@ -5,7 +5,7 @@ import secrets
 import smtplib
 from urllib.parse import urljoin, urlparse
 
-from flask import Blueprint, current_app, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 from sqlalchemy.exc import IntegrityError
 
@@ -122,7 +122,6 @@ def register():
             return render_template("auth/register.html"), 409
 
         login_user(user)
-        session["operating_mode"] = "passenger"
         flash("Account created successfully. Welcome to RideLink!", "success")
         return redirect(url_for("rides.dashboard"))
 
@@ -152,27 +151,74 @@ def login():
         ).count()
         if recent_attempts >= current_app.config["LOGIN_RATE_LIMIT"]:
             db.session.commit()
-            flash("Too many sign-in attempts. Please wait before trying again.", "warning")
-            return render_template("auth/login.html"), 429
+            return (
+                render_template(
+                    "auth/login.html",
+                    login_error_modal={
+                        "title": "Sign-in temporarily unavailable",
+                        "message": "Too many sign-in attempts. Please wait before trying again.",
+                    },
+                ),
+                429,
+            )
 
         user = User.query.filter_by(email=email).first()
         if user is None or not user.is_active or not user.check_password(password):
             db.session.add(LoginAttempt(email=email[:120], ip_address=ip_address))
             db.session.commit()
-            flash("Invalid email or password.", "danger")
-            return render_template("auth/login.html"), 401
+            return (
+                render_template(
+                    "auth/login.html",
+                    login_error_modal={
+                        "title": "Sign-in failed",
+                        "message": (
+                            "The email or password is incorrect. If this is an Admin "
+                            "account, verify its role with the administrator."
+                        ),
+                    },
+                ),
+                401,
+            )
+
+        if (user.role == "admin") != user.is_admin_account:
+            db.session.commit()
+            return (
+                render_template(
+                    "auth/login.html",
+                    login_error_modal={
+                        "title": "Account role problem",
+                        "message": (
+                            "This account's Admin role is not configured correctly. "
+                            "Contact the site administrator; you have not been signed in."
+                        ),
+                    },
+                ),
+                403,
+            )
+
+        if user.role not in ("admin", "driver", "passenger", "both"):
+            db.session.commit()
+            return (
+                render_template(
+                    "auth/login.html",
+                    login_error_modal={
+                        "title": "Account role problem",
+                        "message": (
+                            "This account has an unsupported role. Contact the site "
+                            "administrator; you have not been signed in."
+                        ),
+                    },
+                ),
+                403,
+            )
 
         LoginAttempt.query.filter_by(email=email, ip_address=ip_address).delete(
             synchronize_session=False
         )
         db.session.commit()
         login_user(user, remember=remember)
-        if user.is_admin_account:
-            session.pop("operating_mode", None)
-        else:
-            session["operating_mode"] = (
-                "driver" if user.role == "driver" else "passenger"
-            )
+        if user.role == "admin":
+            return redirect(url_for("admin.dashboard"))
         flash(f"Welcome back, {user.full_name}!", "success")
 
         next_url = request.args.get("next")
@@ -249,31 +295,8 @@ def reset_password(token):
 @login_required
 def logout():
     logout_user()
-    session.pop("operating_mode", None)
     flash("You have been logged out.", "info")
     return redirect(url_for("auth.login"))
-
-
-@auth_bp.route("/switch-mode", methods=["POST"])
-@login_required
-def switch_mode():
-    if current_user.is_admin_account:
-        return redirect(url_for("admin.dashboard"))
-
-    mode = (request.form.get("mode") or "").strip().lower()
-    if mode not in ("passenger", "driver"):
-        flash("Choose Passenger Mode or Driver Mode.", "danger")
-        return redirect(url_for("rides.dashboard"))
-
-    session["operating_mode"] = mode
-    if mode == "driver" and not current_user.driver_verified:
-        flash(
-            "Driver Mode is ready. Add your vehicle details and request verification before offering rides.",
-            "info",
-        )
-    else:
-        flash(f"Switched to {mode.title()} Mode.", "success")
-    return redirect(url_for("rides.dashboard"))
 
 
 @auth_bp.route("/profile", methods=["GET", "POST"])

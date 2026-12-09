@@ -107,7 +107,7 @@ def test_booking_prevents_overbooking_duplicate_and_self_booking(client, app):
         ride_id = ride.id
 
     # Driver in Passenger Mode still cannot book their own ride
-    login_as(client, "driver@example.com", mode="passenger")
+    login_as(client, "driver@example.com")
     res = client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1, "payment_method": "cash"}, follow_redirects=True)
     assert b"Drivers cannot book seats on their own ride" in res.data
 
@@ -386,7 +386,7 @@ def test_driver_cancellation_notifies_passengers(client, app):
     login_as(client, "pax@example.com")
     client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1, "payment_method": "cash"}, follow_redirects=True)
 
-    login_as(client, "driver@example.com", mode="driver")
+    login_as(client, "driver@example.com")
     res = client.post(f"/rides/{ride_id}/cancel", data={"reason": "Car trouble"}, follow_redirects=True)
     assert res.status_code == 200
 
@@ -409,7 +409,7 @@ def test_cash_payment_is_pending_until_driver_confirms(client, app):
         ride = create_ride(driver, total_seats=2)
         ride_id = ride.id
 
-    login_as(client, "cash-pax@example.com", mode="passenger")
+    login_as(client, "cash-pax@example.com")
     client.post(
         f"/rides/{ride_id}/book",
         data={"seats_booked": 1, "payment_method": "cash"},
@@ -422,13 +422,13 @@ def test_cash_payment_is_pending_until_driver_confirms(client, app):
         assert payment.payment_method == "cash"
         assert payment.payment_status == "pending"
 
-    login_as(client, "cash-pax@example.com", mode="driver")
+    login_as(client, "cash-pax@example.com")
     unauthorized = client.post(
         f"/payments/{booking_id}/cash-confirm", follow_redirects=True
     )
     assert b"Only the ride driver" in unauthorized.data
 
-    login_as(client, "cash-driver@example.com", mode="driver")
+    login_as(client, "cash-driver@example.com")
     confirmed = client.post(
         f"/payments/{booking_id}/cash-confirm", follow_redirects=True
     )

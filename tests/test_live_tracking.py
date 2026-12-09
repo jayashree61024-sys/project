@@ -20,7 +20,7 @@ def test_live_tracking_consent_authorization_and_completion_stop(client, app):
     assert client.get(f"/api/tracking/{ride_id}/location").status_code == 403
 
     # Driver starts ride
-    login_as(client, "driver@example.com", mode="driver")
+    login_as(client, "driver@example.com")
     client.post(f"/rides/{ride_id}/start")
 
     # Cannot push location before explicit consent
@@ -69,7 +69,7 @@ def test_live_tracking_consent_authorization_and_completion_stop(client, app):
     assert loc_data["location"]["latitude"] == 12.9716
 
     # Completing ride automatically stops location sharing
-    login_as(client, "driver@example.com", mode="driver")
+    login_as(client, "driver@example.com")
     client.post(f"/rides/{ride_id}/complete")
 
     with app.app_context():
@@ -102,7 +102,7 @@ def test_tracking_uses_separate_driver_and_passenger_sessions(app):
     login_as(passenger_client, "separate-pax@example.com")
     passenger_client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1, "payment_method": "cash"})
 
-    login_as(driver_client, "separate-driver@example.com", mode="driver")
+    login_as(driver_client, "separate-driver@example.com")
     driver_client.post(f"/rides/{ride_id}/start")
     start_response = driver_client.post(
         f"/tracking/start/{ride_id}",
@@ -128,7 +128,7 @@ def test_tracking_uses_separate_driver_and_passenger_sessions(app):
     login_as(outsider_client, "separate-outsider@example.com")
     assert outsider_client.get(f"/api/tracking/{ride_id}/location").status_code == 403
 
-    login_as(driver_client, "separate-driver@example.com", mode="driver")
+    login_as(driver_client, "separate-driver@example.com")
     stop_response = driver_client.post(
         f"/tracking/stop/{ride_id}",
         follow_redirects=True,
@@ -166,7 +166,7 @@ def test_driver_cancellation_clears_live_location_and_notifies_passenger(app):
     login_as(passenger_client, "cancel-track-pax@example.com")
     passenger_client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1, "payment_method": "cash"})
 
-    login_as(driver_client, "cancel-track-driver@example.com", mode="driver")
+    login_as(driver_client, "cancel-track-driver@example.com")
     driver_client.post(f"/rides/{ride_id}/start")
     driver_client.post(f"/api/tracking/{ride_id}/consent", json={"enable": True})
     assert driver_client.post(

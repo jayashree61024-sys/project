@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import json
 import urllib.error
@@ -19,12 +19,7 @@ from app.services.environmental_service import (
 from app.services.maps_service import haversine_km, validate_coordinates
 from app.services.route_matching_service import find_matching_rides
 from app.services.tracking_service import stop_ride_tracking
-from app.security import (
-    current_operating_mode,
-    driver_required,
-    passenger_required,
-    ride_owner_required,
-)
+from app.security import driver_required, passenger_required, ride_owner_required
 
 rides_bp = Blueprint("rides", __name__)
 
@@ -135,9 +130,9 @@ def index():
 @rides_bp.route("/dashboard")
 @login_required
 def dashboard():
-    if current_user.is_admin_account:
+    if current_user.is_admin:
         return redirect(url_for("admin.dashboard"))
-    if current_operating_mode() == "driver":
+    if current_user.can_drive():
         rides = (
             Ride.query.filter_by(driver_id=current_user.id)
             .order_by(Ride.travel_date.asc(), Ride.departure_time.asc())
@@ -215,7 +210,9 @@ def dashboard():
 def search():
     source_q = (request.args.get("source") or "").strip()
     dest_q = (request.args.get("destination") or "").strip()
-    date_str = (request.args.get("travel_date") or "").strip()
+    date_str = (
+        request.args.get("travel_date") or ""
+    ).strip() or (date.today() + timedelta(days=1)).isoformat()
     preferred_time_str = (request.args.get("preferred_departure_time") or "").strip()
     seats_str = (request.args.get("seats") or "1").strip()
 
@@ -246,16 +243,8 @@ def search():
     search_error = None
     matches = []
     if search_attempted:
-        if not (
-            source_q
-            and dest_q
-            and validate_coordinates(source_lat, source_lng)
-            and validate_coordinates(dest_lat, dest_lng)
-        ):
-            search_error = (
-                "Choose pickup and drop-off locations from the map suggestions "
-                "or select them directly on the map."
-            )
+        if not source_q or not dest_q:
+            search_error = "Enter both a pickup location and a destination."
         elif not date_str:
             search_error = "Choose a travel date to search for suitable rides."
         elif min_seats < 1 or min_seats > 8:
@@ -278,12 +267,21 @@ def search():
                     search_error = "Choose a valid preferred departure time."
 
             if not search_error:
+                coordinates_selected = all(
+                    validate_coordinates(latitude, longitude)
+                    for latitude, longitude in (
+                        (source_lat, source_lng),
+                        (dest_lat, dest_lng),
+                    )
+                )
                 matches = find_matching_rides(
                     passenger_id=current_user.id,
-                    pickup_lat=source_lat,
-                    pickup_lng=source_lng,
-                    dropoff_lat=dest_lat,
-                    dropoff_lng=dest_lng,
+                    pickup_lat=source_lat if coordinates_selected else None,
+                    pickup_lng=source_lng if coordinates_selected else None,
+                    dropoff_lat=dest_lat if coordinates_selected else None,
+                    dropoff_lng=dest_lng if coordinates_selected else None,
+                    pickup_name=source_q,
+                    dropoff_name=dest_q,
                     travel_date=travel_date,
                     seats=min_seats,
                     preferred_departure_time=preferred_time,
@@ -687,20 +685,20 @@ def complete_ride(ride_id: int):
 @rides_bp.route("/my-rides")
 @login_required
 def my_rides():
-    if current_user.is_admin_account:
+    if current_user.is_admin:
         return redirect(url_for("admin.dashboard"))
 
     driven_rides = []
     passenger_bookings = []
     cancellations = []
     admin_removals = []
-    if current_operating_mode() == "driver":
+    if current_user.can_drive():
         driven_rides = (
             Ride.query.filter_by(driver_id=current_user.id)
             .order_by(Ride.travel_date.desc(), Ride.departure_time.desc())
             .all()
         )
-    else:
+    if current_user.can_book():
         passenger_bookings = (
             Booking.query.filter_by(passenger_id=current_user.id)
             .order_by(Booking.created_at.desc())

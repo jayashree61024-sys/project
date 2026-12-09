@@ -29,7 +29,7 @@ def test_environmental_calculations_completed_only_no_double_count(client, app):
         assert EnvironmentalStat.query.count() == 0
 
     # Cancel ride 2 & complete ride 1
-    login_as(client, "driver@example.com", mode="driver")
+    login_as(client, "driver@example.com")
     client.post(f"/rides/{cancelled_ride_id}/cancel", data={"reason": "No go"})
     client.post(f"/rides/{ride_id}/start")
     res = client.post(f"/rides/{ride_id}/complete", follow_redirects=True)

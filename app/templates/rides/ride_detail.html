@@ -46,7 +46,7 @@
     </div>
 
     <div class="col-lg-5">
-        {% if current_user.is_authenticated and current_user.id == ride.driver_id and operating_mode == 'driver' %}
+        {% if current_user.is_authenticated and current_user.id == ride.driver_id and current_user.can_drive() %}
         <div class="card stat-card p-4 mb-4">
             <h2 class="h5 fw-bold mb-3">Driver Ride Controls</h2>
             <div class="d-grid gap-2">
@@ -103,7 +103,7 @@
             {% endif %}
         </div>
 
-        {% elif current_user.is_authenticated and current_user.can_book() and operating_mode == 'passenger' %}
+        {% elif current_user.is_authenticated and current_user.can_book() %}
             {% if user_booking %}
             <div class="card stat-card p-4 mb-4 border-success" id="booking-{{ user_booking.id }}">
                 <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
@@ -192,7 +192,7 @@
         {% endif %}
     </div>
 </div>
-{% if current_user.can_book() and operating_mode == 'passenger' %}
+{% if current_user.can_book() %}
 {% include "booking_cancellation_modal.html" %}
 {% endif %}
 {% endblock %}

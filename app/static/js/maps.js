@@ -378,7 +378,6 @@
     window.initSearchAutocomplete = async function () {
         const mapEl = document.getElementById("search-map");
         if (!mapEl || initializedMaps.has(mapEl)) return;
-        const formEl = document.getElementById("ride-search-form");
         const sourceName = document.getElementById("search-source");
         const destinationName = document.getElementById("search-dest");
         const routeSummary = document.getElementById("search-route-summary");
@@ -593,19 +592,6 @@
         );
         sourceName.addEventListener("focus", function () { setActiveLocation("source"); });
         destinationName.addEventListener("focus", function () { setActiveLocation("destination"); });
-
-        if (formEl) {
-            formEl.addEventListener("submit", function (event) {
-                if (!validSearchCoordinates(readCoordinates())) {
-                    event.preventDefault();
-                    setRouteSummary(
-                        "Select valid pickup and drop-off coordinates from suggestions or directly on the map before searching.",
-                        true
-                    );
-                    sourceName.focus();
-                }
-            });
-        }
 
         if (typeof L === "undefined") {
             showMapError("The map library could not be loaded. Refresh the page or check your connection.");

@@ -21,8 +21,8 @@ def test_register_and_login_flow(client, app):
     )
     assert res.status_code == 200
     assert b"Alice Driver" in res.data
-    assert b"Passenger dashboard" in res.data
-    assert b"Offer a ride" not in res.data
+    assert b"Driver dashboard" in res.data
+    assert b"Travel as Passenger" in res.data
 
     with app.app_context():
         user = User.query.filter_by(email="alice@example.com").first()
@@ -34,7 +34,7 @@ def test_register_and_login_flow(client, app):
         assert user.driver_verified is False
 
 
-def test_passenger_registration_opens_passenger_dashboard(client, app):
+def test_registration_opens_dashboard_without_limiting_account_capabilities(client, app):
     response = client.post(
         "/register",
         data={
@@ -48,17 +48,16 @@ def test_passenger_registration_opens_passenger_dashboard(client, app):
         follow_redirects=True,
     )
     assert response.status_code == 200
-    assert b"Passenger dashboard" in response.data
+    assert b"Driver dashboard" in response.data
     assert b"Find Rides" in response.data
-    assert b"Offer Ride" not in response.data
-    assert b"Switch to Driver Mode" in response.data
+    assert b"Travel as Passenger" in response.data
 
 
-def test_new_account_switches_modes_without_creating_another_user(client, app):
+def test_dual_capability_account_uses_both_features_without_role_changes(client, app):
     registration = client.post(
         "/register",
         data={
-            "full_name": "Dual Mode User",
+            "full_name": "Dual Capability User",
             "email": "dual-mode@example.com",
             "password": "SecurePassword123!",
             "confirm_password": "SecurePassword123!",
@@ -68,7 +67,7 @@ def test_new_account_switches_modes_without_creating_another_user(client, app):
         follow_redirects=True,
     )
     assert registration.status_code == 200
-    assert b"Passenger dashboard" in registration.data
+    assert b"Driver dashboard" in registration.data
 
     with app.app_context():
         user = User.query.filter_by(email="dual-mode@example.com").one()
@@ -76,29 +75,23 @@ def test_new_account_switches_modes_without_creating_another_user(client, app):
         assert user.role == "both"
         assert user.is_admin_account is False
         assert User.query.filter_by(email="dual-mode@example.com").count() == 1
+        assert user.can_book() and user.can_drive()
 
-    driver_mode = client.post(
-        "/switch-mode", data={"mode": "driver"}, follow_redirects=True
-    )
-    assert driver_mode.status_code == 200
-    assert b"Driver dashboard" in driver_mode.data
-    assert b"Complete driver verification" in driver_mode.data
-    assert b"Offer a ride" not in driver_mode.data
+    driver_dashboard = client.get("/dashboard")
+    assert driver_dashboard.status_code == 200
+    assert b"Driver dashboard" in driver_dashboard.data
+    assert b"Travel as Passenger" in driver_dashboard.data
+    assert b"Find Rides" in client.get("/rides/search").data
 
     blocked_creation = client.get("/rides/create", follow_redirects=True)
     assert b"Complete your vehicle details and receive driver verification" in blocked_creation.data
     with app.app_context():
         assert Ride.query.count() == 0
 
-    passenger_mode = client.post(
-        "/switch-mode", data={"mode": "passenger"}, follow_redirects=True
-    )
-    assert passenger_mode.status_code == 200
-    assert b"Passenger dashboard" in passenger_mode.data
-
     with app.app_context():
         assert User.query.filter_by(email="dual-mode@example.com").count() == 1
         assert db.session.get(User, user_id).id == user_id
+        assert db.session.get(User, user_id).role == "both"
 
 
 def test_duplicate_registration_is_rejected(client, app):
@@ -181,11 +174,12 @@ def test_create_ride_and_search(client, app):
     assert b'id="search-route-summary"' in search_res.data
 
     no_coordinates_res = client.get(
-        f"/rides/search?source=Central&travel_date={tomorrow}&seats=1"
+        f"/rides/search?source=central%20station&destination=airport%20terminal&travel_date={tomorrow}&seats=1"
     )
     assert no_coordinates_res.status_code == 200
-    assert b"Choose pickup and drop-off locations" in no_coordinates_res.data
-    assert b"Airport Terminal" not in no_coordinates_res.data
+    assert b"Best Route Matches" in no_coordinates_res.data
+    assert b"Airport Terminal" in no_coordinates_res.data
+    assert b"Book Ride" in no_coordinates_res.data
 
     unmatched_res = client.get(
         "/rides/search?"
@@ -220,14 +214,14 @@ def test_non_driver_cannot_start_ride(client, app):
     assert res.headers["Location"].endswith("/dashboard")
 
 
-def test_driver_cannot_access_passenger_ride_search(client, app):
+def test_driver_can_access_passenger_ride_search(client, app):
     with app.app_context():
         create_user("driver-search@example.com", "Driver", role="driver")
 
     login_as(client, "driver-search@example.com")
     response = client.get("/rides/search")
-    assert response.status_code == 302
-    assert response.headers["Location"].endswith("/dashboard")
+    assert response.status_code == 200
+    assert b"Find Available Rides" in response.data
 
 
 def test_unauthenticated_pages_and_apis_require_login(client):
@@ -275,10 +269,11 @@ def test_landing_find_ride_cta_returns_to_passenger_dashboard_after_login(client
     assert b"Passenger dashboard" in dashboard.data
 
 
-def test_passenger_mode_cannot_publish_ride_or_change_legacy_role(client, app):
+def test_passenger_account_cannot_publish_ride_or_change_its_role(client, app):
     with app.app_context():
         passenger = create_user("secure-passenger@example.com", "Passenger", role="passenger")
         passenger_id = passenger.id
+        initial_driver_verified = passenger.driver_verified
 
     login_as(client, "secure-passenger@example.com")
     response = client.post(
@@ -306,8 +301,8 @@ def test_passenger_mode_cannot_publish_ride_or_change_legacy_role(client, app):
     with app.app_context():
         passenger = db.session.get(User, passenger_id)
         assert passenger.role == "passenger"
-        assert passenger.vehicle_make_model == "Unauthorized Car"
-        assert passenger.driver_verified is False
+        assert passenger.vehicle_make_model == "Toyota Corolla"
+        assert passenger.driver_verified is initial_driver_verified
 
 
 def test_driver_cannot_manage_another_drivers_ride(client, app):
