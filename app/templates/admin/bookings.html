@@ -1,0 +1,29 @@
+{% extends "admin/layout.html" %}
+{% block title %}Bookings — RideLink Admin{% endblock %}
+{% block admin_content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div><p class="section-kicker mb-1">Passenger reservations</p><h1 class="h2 fw-bold mb-0">Bookings{% if ride_filter %} for Ride #{{ ride_filter }}{% endif %}</h1></div>
+    <form method="get" class="d-flex gap-2"><input type="hidden" name="ride_id" value="{{ ride_filter or '' }}"><label class="visually-hidden" for="booking-status">Booking status</label><select id="booking-status" class="form-select" name="status"><option value="all">All statuses</option>{% for status in ('confirmed','completed','cancelled') %}<option value="{{ status }}" {{ 'selected' if status_filter == status }}>{{ status|title }}</option>{% endfor %}</select><button class="btn btn-success">Filter</button></form>
+</div>
+<div class="card stat-card p-3 mb-4">
+    <div class="table-responsive"><table class="table table-hover admin-table mb-0">
+        <thead><tr><th>Booking</th><th>Passenger</th><th>Driver / route</th><th>Trip date</th><th>Seats / total</th><th>Method / payment</th><th>Status</th></tr></thead>
+        <tbody>{% for booking in page.items %}
+        <tr>
+            <td>#{{ booking.id }}<div class="small text-muted">{{ booking.created_at.strftime('%b %d, %Y') }}</div></td>
+            <td>{{ booking.passenger.full_name }}<div class="small text-muted">{{ booking.passenger.email }}</div></td>
+            <td>{{ booking.ride.driver.full_name }}<div class="small text-muted">{{ booking.ride.source_name }} → {{ booking.ride.destination_name }}</div></td>
+            <td>{{ booking.ride.travel_date }} {{ booking.ride.departure_time.strftime('%H:%M') }}</td>
+            <td>{{ booking.seats_booked }} / {{ "%.2f"|format(booking.total_price) }}</td>
+            <td>{{ booking.payment_method|upper }}<div class="small text-muted">{{ booking.payment.payment_status|title if booking.payment else 'No payment record' }}</div></td>
+            <td><span class="badge {{ 'text-bg-success' if booking.status == 'confirmed' else 'text-bg-secondary' if booking.status == 'completed' else 'text-bg-danger' }}">{{ booking.status|title }}</span></td>
+        </tr>
+        {% else %}<tr><td colspan="7" class="text-center text-muted py-4">No matching bookings found.</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% if page.pages > 1 %}<nav class="pt-3" aria-label="Booking pages"><ul class="pagination pagination-sm mb-0">{% if page.has_prev %}<li class="page-item"><a class="page-link" href="{{ url_for('admin.bookings', page=page.prev_num, status=status_filter, ride_id=ride_filter) }}">Previous</a></li>{% endif %}<li class="page-item disabled"><span class="page-link">{{ page.page }} / {{ page.pages }}</span></li>{% if page.has_next %}<li class="page-item"><a class="page-link" href="{{ url_for('admin.bookings', page=page.next_num, status=status_filter, ride_id=ride_filter) }}">Next</a></li>{% endif %}</ul></nav>{% endif %}
+</div>
+<div class="card stat-card p-3">
+    <h2 class="h5 fw-bold">Recent cancellation records</h2>
+    {% if cancellations %}<div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Booking</th><th>Passenger</th><th>Cancelled by</th><th>Reason</th><th>Date</th></tr></thead><tbody>{% for item in cancellations %}<tr><td>#{{ item.booking_id }}</td><td>{{ item.passenger.full_name }}</td><td>{{ item.cancelled_by_role|title }}</td><td>{{ item.reason or 'Not provided' }}</td><td>{{ item.cancelled_at.strftime('%b %d, %Y %H:%M') }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="text-muted mb-0">No cancellation records are available.</p>{% endif %}
+</div>
+{% endblock %}

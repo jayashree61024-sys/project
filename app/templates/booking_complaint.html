@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Report a Ride Issue — RideLink{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card stat-card p-4 p-md-5">
+            <p class="section-kicker mb-1">RideLink support</p>
+            <h1 class="h3 fw-bold mb-2">Report a ride issue</h1>
+            <p class="text-muted mb-4">
+                Your report is private to the support team and will be linked to this booking.
+            </p>
+            <div class="rounded-3 bg-light border p-3 mb-4">
+                <div class="fw-semibold">
+                    {{ booking.ride.source_name }} → {{ booking.ride.destination_name }}
+                </div>
+                <div class="small text-muted">
+                    {{ booking.ride.travel_date }} at {{ booking.ride.departure_time.strftime('%H:%M') }}
+                    · Booking #{{ booking.id }}
+                    · Other participant: {{ reported_user.full_name }}
+                </div>
+            </div>
+            <form method="post" action="{{ url_for('bookings.report_booking_issue', booking_id=booking.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="mb-3">
+                    <label class="form-label" for="category">What is this report about?</label>
+                    <select class="form-select" id="category" name="category" required>
+                        <option value="">Choose a category</option>
+                        {% for value, label in category_options %}
+                        <option value="{{ value }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-4">
+                    <label class="form-label" for="description">Describe the issue</label>
+                    <textarea class="form-control" id="description" name="description" rows="5"
+                              maxlength="2000" placeholder="Share the details that will help our team review this report"
+                              required></textarea>
+                    <div class="form-text">Do not include payment credentials, passwords, or other sensitive information.</div>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button class="btn btn-danger" type="submit">
+                        <i class="bi bi-flag me-1"></i>Submit report
+                    </button>
+                    <a class="btn btn-outline-secondary" href="{{ url_for('messages.chat', booking_id=booking.id) }}">Back to conversation</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends "admin/layout.html" %}
+{% block title %}Payments — RideLink Admin{% endblock %}
+{% block admin_content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div><p class="section-kicker mb-1">Financial activity</p><h1 class="h2 fw-bold mb-0">Payments</h1></div>
+    <a class="btn btn-outline-success" href="{{ url_for('admin.export_payments') }}"><i class="bi bi-download me-1"></i>Export payment report</a>
+</div>
+<form class="card stat-card p-3 mb-3 d-flex flex-row gap-2 align-items-end" method="get"><div><label class="form-label" for="payment-status">Payment status</label><select class="form-select" id="payment-status" name="status"><option value="all">All statuses</option>{% for status in ('pending','paid','failed','cancelled','refunded') %}<option value="{{ status }}" {{ 'selected' if status_filter == status }}>{{ status|title }}</option>{% endfor %}</select></div><button class="btn btn-success">Filter</button></form>
+<div class="card stat-card p-3">
+    <div class="table-responsive"><table class="table table-hover admin-table mb-0">
+        <thead><tr><th>Payment</th><th>Booking</th><th>Passenger / Driver</th><th>Method</th><th>Amount</th><th>Status</th><th>Transaction date</th></tr></thead>
+        <tbody>{% for payment in page.items %}
+        <tr><td>#{{ payment.id }}</td><td>#{{ payment.booking_id }}</td><td>{{ payment.passenger.full_name }}<div class="small text-muted">Driver: {{ payment.driver.full_name }}</div></td><td>{{ payment.payment_method|upper }}</td><td>{{ "%.2f"|format(payment.amount) }}</td><td><span class="badge {{ 'text-bg-success' if payment.payment_status == 'paid' else 'text-bg-warning' if payment.payment_status == 'pending' else 'text-bg-secondary' }}">{{ payment.payment_status|title }}</span></td><td>{{ payment.payment_date.strftime('%b %d, %Y %H:%M') if payment.payment_date else payment.created_at.strftime('%b %d, %Y %H:%M') }}</td></tr>
+        {% else %}<tr><td colspan="7" class="text-center text-muted py-4">No payment transactions found.</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="small text-muted mt-3 mb-0">Payment reports exclude gateway credentials and sensitive payment details.</p>
+    {% if page.pages > 1 %}<nav class="pt-3" aria-label="Payment pages"><ul class="pagination pagination-sm mb-0">{% if page.has_prev %}<li class="page-item"><a class="page-link" href="{{ url_for('admin.payments', page=page.prev_num, status=status_filter) }}">Previous</a></li>{% endif %}<li class="page-item disabled"><span class="page-link">{{ page.page }} / {{ page.pages }}</span></li>{% if page.has_next %}<li class="page-item"><a class="page-link" href="{{ url_for('admin.payments', page=page.next_num, status=status_filter) }}">Next</a></li>{% endif %}</ul></nav>{% endif %}
+</div>
+{% endblock %}

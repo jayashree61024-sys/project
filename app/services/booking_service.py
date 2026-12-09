@@ -1,7 +1,7 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from flask import current_app
-from sqlalchemy import update
+from sqlalchemy import and_, or_, update
 
 from app.extensions import db
 from app.models import Booking, Notification, Payment, Ride, User
@@ -51,6 +51,9 @@ def create_booking(
         raise BookingError("Only scheduled rides can be booked.")
     if requested_travel_date is not None and ride.travel_date != requested_travel_date:
         raise BookingError("This ride's travel date changed. Search for rides again.")
+    booking_time = datetime.now()
+    if datetime.combine(ride.travel_date, ride.departure_time) <= booking_time:
+        raise BookingError("This ride has already departed and is no longer available for booking.")
 
     provided_coordinates = (
         pickup_latitude,
@@ -105,12 +108,23 @@ def create_booking(
     if existing is not None:
         raise BookingError("You already have a confirmed booking on this ride.")
 
+    booking_time = datetime.now()
+    if datetime.combine(ride.travel_date, ride.departure_time) <= booking_time:
+        raise BookingError("This ride has already departed and is no longer available for booking.")
+
     # Atomic conditional update prevents race-condition overbooking
     booking_conditions = [
         Ride.id == ride_id,
         Ride.status == "scheduled",
         Ride.started_at.is_(None),
         Ride.available_seats >= seats_requested,
+        or_(
+            Ride.travel_date > booking_time.date(),
+            and_(
+                Ride.travel_date == booking_time.date(),
+                Ride.departure_time > booking_time.time(),
+            ),
+        ),
     ]
     if requested_travel_date is not None:
         booking_conditions.append(Ride.travel_date == requested_travel_date)
@@ -127,6 +141,12 @@ def create_booking(
             raise BookingError("Ride not found.")
         if latest_ride.status != "scheduled" or latest_ride.started_at is not None:
             raise BookingError("This ride is no longer available for booking.")
+        if datetime.combine(
+            latest_ride.travel_date, latest_ride.departure_time
+        ) <= datetime.now():
+            raise BookingError(
+                "This ride has already departed and is no longer available for booking."
+            )
         if (
             requested_travel_date is not None
             and latest_ride.travel_date != requested_travel_date

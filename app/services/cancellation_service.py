@@ -152,7 +152,7 @@ def find_alternative_rides(
 def cancel_booking_by_passenger(
     booking_id: int, passenger: User, reason: str = ""
 ) -> Cancellation:
-    """Cancel a passenger's confirmed booking, release seats atomically, and search alternatives."""
+    """Cancel an eligible booking, release seats atomically, and search alternatives."""
     booking = db.session.get(Booking, booking_id)
     if booking is None:
         raise CancellationError("Booking not found.")
@@ -166,15 +166,47 @@ def cancel_booking_by_passenger(
     ride = booking.ride
     if ride.status != "scheduled":
         raise CancellationError("Bookings can only be cancelled for scheduled rides.")
+    if datetime.combine(ride.travel_date, ride.departure_time) <= datetime.now():
+        raise CancellationError("This booking is no longer eligible for cancellation.")
 
-    clean_reason = (reason or "").strip()[:255] or "Cancelled by passenger"
+    clean_reason = (reason or "").strip()
+    if len(clean_reason) > 255:
+        raise CancellationError("Cancellation reason cannot exceed 255 characters.")
+    clean_reason = clean_reason or "Cancelled by passenger"
+
+    booking_update = db.session.execute(
+        update(Booking)
+        .where(
+            Booking.id == booking.id,
+            Booking.passenger_id == passenger.id,
+            Booking.status == "confirmed",
+        )
+        .values(status="cancelled")
+        .execution_options(synchronize_session=False)
+    )
+    if booking_update.rowcount != 1:
+        db.session.rollback()
+        raise CancellationError("This booking has already been cancelled or changed.")
+
+    seat_update = db.session.execute(
+        update(Ride)
+        .where(
+            Ride.id == ride.id,
+            Ride.status == "scheduled",
+            Ride.available_seats + booking.seats_booked <= Ride.total_seats,
+        )
+        .values(available_seats=Ride.available_seats + booking.seats_booked)
+        .execution_options(synchronize_session=False)
+    )
+    if seat_update.rowcount != 1:
+        db.session.rollback()
+        raise CancellationError(
+            "The ride changed before the booking could be cancelled. Please try again."
+        )
 
     booking.status = "cancelled"
-    db.session.execute(
-        update(Ride)
-        .where(Ride.id == ride.id)
-        .values(available_seats=Ride.available_seats + booking.seats_booked)
-    )
+    if booking.payment and booking.payment.payment_status == "pending":
+        booking.payment.payment_status = "cancelled"
 
     alternatives = find_alternative_rides(ride, booking.seats_booked, passenger.id)
     alt_status = "pending_selection" if alternatives else "none_available"
@@ -201,7 +233,7 @@ def cancel_booking_by_passenger(
             message=(
                 f"{passenger.full_name} cancelled {booking.seats_booked} seat(s) on "
                 f"{ride.source_name} -> {ride.destination_name} ({ride.travel_date}). "
-                f"Seats have been automatically released."
+                f"Seats have been automatically released. Reason: {clean_reason}."
             ),
             related_ride_id=ride.id,
             related_booking_id=booking.id,
@@ -261,6 +293,8 @@ def cancel_ride_by_driver(
     cancellations: list[Cancellation] = []
     for booking in confirmed_bookings:
         booking.status = "cancelled"
+        if booking.payment and booking.payment.payment_status == "pending":
+            booking.payment.payment_status = "cancelled"
         ride.available_seats = min(
             ride.total_seats, ride.available_seats + booking.seats_booked
         )

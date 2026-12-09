@@ -5,7 +5,7 @@ import secrets
 import smtplib
 from urllib.parse import urljoin, urlparse
 
-from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 from sqlalchemy.exc import IntegrityError
 
@@ -80,10 +80,7 @@ def register():
         email = (request.form.get("email") or "").strip().lower()
         password = request.form.get("password") or ""
         confirm_password = request.form.get("confirm_password") or ""
-        role = (request.form.get("role") or "both").strip()
         phone_number = (request.form.get("phone_number") or "").strip()
-        vehicle_make_model = (request.form.get("vehicle_make_model") or "").strip()
-        vehicle_plate = (request.form.get("vehicle_plate") or "").strip()
 
         errors = []
         if len(full_name) < 2:
@@ -95,8 +92,6 @@ def register():
             errors.append(password_error)
         if password != confirm_password:
             errors.append("Passwords do not match.")
-        if role not in ("driver", "passenger"):
-            errors.append("Invalid role selected.")
         if len(full_name) > 120:
             errors.append("Full name cannot exceed 120 characters.")
         if len(phone_number) > 20 or not re.fullmatch(
@@ -114,10 +109,8 @@ def register():
         user = User(
             full_name=full_name,
             email=email,
-            role=role,
+            role="both",
             phone_number=phone_number,
-            vehicle_make_model=vehicle_make_model[:100] or None if role == "driver" else None,
-            vehicle_plate=vehicle_plate[:30] or None if role == "driver" else None,
         )
         user.set_password(password)
         db.session.add(user)
@@ -129,6 +122,7 @@ def register():
             return render_template("auth/register.html"), 409
 
         login_user(user)
+        session["operating_mode"] = "passenger"
         flash("Account created successfully. Welcome to RideLink!", "success")
         return redirect(url_for("rides.dashboard"))
 
@@ -162,7 +156,7 @@ def login():
             return render_template("auth/login.html"), 429
 
         user = User.query.filter_by(email=email).first()
-        if user is None or not user.is_active_account or not user.check_password(password):
+        if user is None or not user.is_active or not user.check_password(password):
             db.session.add(LoginAttempt(email=email[:120], ip_address=ip_address))
             db.session.commit()
             flash("Invalid email or password.", "danger")
@@ -173,6 +167,12 @@ def login():
         )
         db.session.commit()
         login_user(user, remember=remember)
+        if user.is_admin_account:
+            session.pop("operating_mode", None)
+        else:
+            session["operating_mode"] = (
+                "driver" if user.role == "driver" else "passenger"
+            )
         flash(f"Welcome back, {user.full_name}!", "success")
 
         next_url = request.args.get("next")
@@ -187,7 +187,9 @@ def login():
 def forgot_password():
     if request.method == "POST":
         email = (request.form.get("email") or "").strip().lower()[:120]
-        user = User.query.filter_by(email=email, is_active_account=True).first()
+        user = User.query.filter_by(
+            email=email, is_active_account=True, is_blocked=False
+        ).first()
         if user is not None:
             PasswordResetToken.query.filter_by(user_id=user.id, used_at=None).delete(
                 synchronize_session=False
@@ -216,7 +218,7 @@ def reset_password(token):
     if (
         reset_record is None
         or (datetime.now(timezone.utc) - reset_record.created_at.replace(tzinfo=timezone.utc)).total_seconds() > max_age
-        or not reset_record.user.is_active_account
+        or not reset_record.user.is_active
     ):
         flash("This password reset link is invalid or has expired.", "danger")
         return render_template("auth/reset_password.html", invalid=True), 400
@@ -247,8 +249,31 @@ def reset_password(token):
 @login_required
 def logout():
     logout_user()
+    session.pop("operating_mode", None)
     flash("You have been logged out.", "info")
     return redirect(url_for("auth.login"))
+
+
+@auth_bp.route("/switch-mode", methods=["POST"])
+@login_required
+def switch_mode():
+    if current_user.is_admin_account:
+        return redirect(url_for("admin.dashboard"))
+
+    mode = (request.form.get("mode") or "").strip().lower()
+    if mode not in ("passenger", "driver"):
+        flash("Choose Passenger Mode or Driver Mode.", "danger")
+        return redirect(url_for("rides.dashboard"))
+
+    session["operating_mode"] = mode
+    if mode == "driver" and not current_user.driver_verified:
+        flash(
+            "Driver Mode is ready. Add your vehicle details and request verification before offering rides.",
+            "info",
+        )
+    else:
+        flash(f"Switched to {mode.title()} Mode.", "success")
+    return redirect(url_for("rides.dashboard"))
 
 
 @auth_bp.route("/profile", methods=["GET", "POST"])
@@ -259,6 +284,7 @@ def profile():
         phone_number = (request.form.get("phone_number") or "").strip()
         vehicle_make_model = (request.form.get("vehicle_make_model") or "").strip()
         vehicle_plate = (request.form.get("vehicle_plate") or "").strip()
+        action = (request.form.get("action") or "save_profile").strip()
 
         if len(full_name) < 2:
             flash("Full name must be at least 2 characters.", "danger")
@@ -276,8 +302,43 @@ def profile():
         current_user.full_name = full_name
         current_user.phone_number = phone_number or None
         if current_user.can_drive():
+            vehicle_changed = (
+                current_user.vehicle_make_model != (vehicle_make_model[:100] or None)
+                or current_user.vehicle_plate != (vehicle_plate[:30] or None)
+            )
             current_user.vehicle_make_model = vehicle_make_model[:100] or None
             current_user.vehicle_plate = vehicle_plate[:30] or None
+            if vehicle_changed:
+                was_verified = current_user.driver_verified
+                current_user.driver_verified = False
+                current_user.driver_verified_at = None
+                current_user.driver_verification_requested = False
+                if was_verified:
+                    flash(
+                        "Your vehicle details changed. Request driver verification again before offering another ride.",
+                        "warning",
+                    )
+
+            if action == "request_driver_verification":
+                if not current_user.vehicle_make_model or not current_user.vehicle_plate:
+                    flash(
+                        "Enter both your vehicle make and model and registration plate before requesting verification.",
+                        "danger",
+                    )
+                    return render_template("auth/profile.html"), 400
+                if current_user.driver_verified:
+                    flash("Your driver profile is already verified.", "info")
+                else:
+                    current_user.driver_verification_requested = True
+                    db.session.commit()
+                    flash(
+                        "Driver verification requested. You can offer rides after an administrator approves your vehicle details.",
+                        "success",
+                    )
+                    return redirect(url_for("auth.profile"))
+            elif action != "save_profile":
+                return render_template("auth/profile.html"), 400
+
         db.session.commit()
         flash("Profile updated successfully.", "success")
         return redirect(url_for("auth.profile"))

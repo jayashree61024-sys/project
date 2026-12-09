@@ -1,0 +1,33 @@
+{% extends "admin/layout.html" %}
+{% block title %}Rides — RideLink Admin{% endblock %}
+{% block admin_content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div><p class="section-kicker mb-1">Ride operations</p><h1 class="h2 fw-bold mb-0">Rides</h1></div><span class="text-muted small">{{ page.total }} ride(s)</span>
+</div>
+<form class="card stat-card p-3 mb-3" method="get">
+    <div class="row g-2">
+        <div class="col-md-7"><label class="form-label" for="ride-search">Search routes or drivers</label><input id="ride-search" class="form-control" name="q" value="{{ search }}" placeholder="Enter a location or driver name"></div>
+        <div class="col-md-3"><label class="form-label" for="ride-status">Ride status</label><select id="ride-status" name="status" class="form-select"><option value="all">All statuses</option>{% for status in ('scheduled','active','completed','cancelled') %}<option value="{{ status }}" {{ 'selected' if status_filter == status }}>{{ status|title }}</option>{% endfor %}</select></div>
+        <div class="col-md-2 d-flex align-items-end"><button class="btn btn-success w-100">Filter</button></div>
+    </div>
+</form>
+<div class="card stat-card p-3">
+    <div class="table-responsive"><table class="table table-hover admin-table mb-0">
+        <thead><tr><th>Route / Driver</th><th>Date &amp; time</th><th>Seats</th><th>Fare / seat</th><th>Status</th><th>Bookings</th><th></th></tr></thead>
+        <tbody>
+        {% for ride in page.items %}
+        <tr>
+            <td><strong>{{ ride.source_name }} → {{ ride.destination_name }}</strong><div class="small text-muted">{{ ride.driver.full_name }}</div></td>
+            <td>{{ ride.travel_date }}<div class="small text-muted">{{ ride.departure_time.strftime('%H:%M') }}</div></td>
+            <td>{{ ride.available_seats }} / {{ ride.total_seats }}</td>
+            <td>{{ "%.2f"|format(ride.price_per_seat) }}</td>
+            <td><span class="badge {{ 'text-bg-success' if ride.status == 'active' else 'text-bg-secondary' if ride.status == 'completed' else 'text-bg-danger' if ride.status == 'cancelled' else 'text-bg-primary' }}">{{ ride.status|title }}</span></td>
+            <td><a href="{{ url_for('admin.bookings', ride_id=ride.id) }}">{{ ride.bookings.count() }} booking(s)</a></td>
+            <td>{% if ride.status in ('scheduled','active') %}<form method="post" action="{{ url_for('admin.remove_ride', ride_id=ride.id) }}" onsubmit="return confirm('Remove this ride and cancel its confirmed bookings? Affected passengers will be notified.');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger" type="submit">Remove listing</button></form>{% else %}—{% endif %}</td>
+        </tr>
+        {% else %}<tr><td colspan="7" class="text-center text-muted py-4">No matching rides found.</td></tr>{% endfor %}
+        </tbody>
+    </table></div>
+    {% if page.pages > 1 %}<nav class="pt-3" aria-label="Ride pages"><ul class="pagination pagination-sm mb-0">{% if page.has_prev %}<li class="page-item"><a class="page-link" href="{{ url_for('admin.rides', page=page.prev_num, status=status_filter, q=search) }}">Previous</a></li>{% endif %}<li class="page-item disabled"><span class="page-link">{{ page.page }} / {{ page.pages }}</span></li>{% if page.has_next %}<li class="page-item"><a class="page-link" href="{{ url_for('admin.rides', page=page.next_num, status=status_filter, q=search) }}">Next</a></li>{% endif %}</ul></nav>{% endif %}
+</div>
+{% endblock %}

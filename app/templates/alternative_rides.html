@@ -65,15 +65,22 @@
                 <div class="col-12"><i class="bi bi-person me-1"></i>Driver: {{ alt.driver.full_name }}</div>
             </div>
 
-            <form method="post" action="{{ url_for('bookings.confirm_alternative', cancellation_id=cancellation.id) }}" class="mt-auto">
+            <form method="post" action="{% if admin_removal|default(false) %}{{ url_for('bookings.confirm_admin_alternative', removal_id=cancellation.id) }}{% else %}{{ url_for('bookings.confirm_alternative', cancellation_id=cancellation.id) }}{% endif %}" class="mt-auto">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="target_ride_id" value="{{ alt.id }}">
-                <label for="payment_method-{{ alt.id }}" class="form-label small">Payment Method</label>
-                <select class="form-select form-select-sm mb-2" id="payment_method-{{ alt.id }}" name="payment_method" required>
-                    <option value="cash">Cash</option>
-                    <option value="upi">UPI</option>
-                </select>
-                <div class="form-text mb-2">Pay the driver directly; RideLink does not process payments.</div>
+                <fieldset class="mb-3">
+                    <legend class="form-label small">Choose a Payment Method</legend>
+                    <div class="d-flex flex-wrap gap-2">
+                        <label class="payment-method-option" for="alternative-cash-{{ alt.id }}">
+                            <input class="form-check-input me-1" type="radio" id="alternative-cash-{{ alt.id }}" name="payment_method" value="cash" required>
+                            <i class="bi bi-cash-coin text-success me-1" aria-hidden="true"></i>Cash
+                        </label>
+                        <label class="payment-method-option" for="alternative-upi-{{ alt.id }}">
+                            <input class="form-check-input me-1" type="radio" id="alternative-upi-{{ alt.id }}" name="payment_method" value="upi" required>
+                            <i class="bi bi-phone text-success me-1" aria-hidden="true"></i>UPI
+                        </label>
+                    </div>
+                </fieldset>
                 <button type="submit" class="btn btn-success w-100 fw-semibold">
                     <i class="bi bi-check2-circle me-1"></i>Confirm & Book Alternative ({{ cancellation.seats_released }} seat{{ 's' if cancellation.seats_released > 1 else '' }})
                 </button>
@@ -83,7 +90,7 @@
     {% endfor %}
 </div>
 
-<form method="post" action="{{ url_for('bookings.decline_alternative', cancellation_id=cancellation.id) }}">
+<form method="post" action="{% if admin_removal|default(false) %}{{ url_for('bookings.decline_admin_alternative', removal_id=cancellation.id) }}{% else %}{{ url_for('bookings.decline_alternative', cancellation_id=cancellation.id) }}{% endif %}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button type="submit" class="btn btn-outline-secondary btn-sm">No Thanks, Dismiss Recommendations</button>
 </form>

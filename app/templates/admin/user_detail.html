@@ -1,0 +1,75 @@
+{% extends "admin/layout.html" %}
+{% block title %}User Profile — RideLink Admin{% endblock %}
+{% block admin_content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div><p class="section-kicker mb-1">User management</p><h1 class="h2 fw-bold mb-0">{{ user.full_name }}</h1></div>
+    <a class="btn btn-outline-secondary" href="{{ url_for('admin.users') }}">Back to users</a>
+</div>
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card stat-card p-4">
+            <h2 class="h5 fw-bold">Account details</h2>
+            <dl class="row mb-0">
+                <dt class="col-sm-4">Email</dt><dd class="col-sm-8">{{ user.email }}</dd>
+                <dt class="col-sm-4">Phone</dt><dd class="col-sm-8">{{ user.phone_number or 'Not provided' }}</dd>
+                <dt class="col-sm-4">Account type</dt><dd class="col-sm-8">{{ 'Administrator' if user.is_admin_account else 'Passenger and Driver' }}</dd>
+                <dt class="col-sm-4">Registered</dt><dd class="col-sm-8">{{ user.created_at.strftime('%b %d, %Y %H:%M') }}</dd>
+                <dt class="col-sm-4">Vehicle</dt><dd class="col-sm-8">{{ user.vehicle_make_model or 'Not provided' }}{% if user.vehicle_plate %} ({{ user.vehicle_plate }}){% endif %}</dd>
+                <dt class="col-sm-4">Driver verification</dt>
+                <dd class="col-sm-8">
+                    {% if user.driver_verified %}Verified{% elif user.driver_verification_requested %}Pending review{% else %}Not verified{% endif %}
+                    {% if user.driver_verified_at %}<span class="text-muted"> · {{ user.driver_verified_at.strftime('%b %d, %Y') }}</span>{% endif %}
+                </dd>
+                <dt class="col-sm-4">Status</dt><dd class="col-sm-8">{% if user.is_blocked %}Blocked{% elif not user.is_active_account %}Deactivated{% else %}Active{% endif %}</dd>
+            </dl>
+            <p class="small text-muted mb-0">Credentials and password data are never displayed to administrators.</p>
+        </div>
+    </div>
+    {% if not user.is_admin_account and user.id != current_user.id %}
+    <div class="col-lg-5">
+        <div class="card stat-card p-4">
+            <h2 class="h5 fw-bold">Account actions</h2>
+            <div class="d-grid gap-2">
+                <form method="post" action="{{ url_for('admin.update_user_account', user_id=user.id) }}" onsubmit="return confirm('Change this account activation status?');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="operation" value="{{ 'deactivate' if user.is_active_account else 'activate' }}">
+                    <button class="btn btn-outline-success w-100" type="submit">{{ 'Deactivate account' if user.is_active_account else 'Activate account' }}</button>
+                </form>
+                <form method="post" action="{{ url_for('admin.update_user_account', user_id=user.id) }}" onsubmit="return confirm('Change this account block status?');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="operation" value="{{ 'unblock' if user.is_blocked else 'block' }}">
+                    <button class="btn btn-outline-danger w-100" type="submit">{{ 'Unblock account' if user.is_blocked else 'Block account' }}</button>
+                </form>
+            </div>
+            <hr>
+            <h2 class="h6 fw-bold">Driver verification</h2>
+            {% if user.driver_verification_requested and not user.driver_verified %}
+            <form method="post" action="{{ url_for('admin.update_driver_verification', user_id=user.id) }}" onsubmit="return confirm('Approve this user to offer rides?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="operation" value="verify">
+                <button class="btn btn-success w-100" type="submit">Approve driver verification</button>
+            </form>
+            {% elif user.driver_verified %}
+            <form method="post" action="{{ url_for('admin.update_driver_verification', user_id=user.id) }}" onsubmit="return confirm('Revoke this user’s driver verification?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="operation" value="reject">
+                <button class="btn btn-outline-danger w-100" type="submit">Revoke verification</button>
+            </form>
+            {% else %}
+            <p class="small text-muted mb-0">No driver verification request is pending.</p>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+    <div class="col-12">
+        <div class="card stat-card p-4">
+            <h2 class="h5 fw-bold">Administrative activity for this user</h2>
+            {% if actions %}
+            <ul class="list-group list-group-flush">
+                {% for action in actions %}<li class="list-group-item px-0"><strong>{{ action.action|replace('_', ' ')|title }}</strong><span class="text-muted ms-2">{{ action.details }}</span><div class="small text-muted">{{ action.created_at.strftime('%b %d, %Y %H:%M') }} · {{ action.administrator.full_name }}</div></li>{% endfor %}
+            </ul>
+            {% else %}<p class="text-muted mb-0">No administrative actions recorded for this account.</p>{% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,21 @@
+<div class="admin-sidebar p-3 mb-4">
+    <div class="d-flex align-items-center gap-2 mb-3">
+        <span class="navbar-logo text-success border-success-subtle bg-success-subtle"><i class="bi bi-speedometer2"></i></span>
+        <div>
+            <div class="fw-bold">RideLink Admin</div>
+            <div class="small text-muted">Platform management</div>
+        </div>
+    </div>
+    <nav class="nav nav-pills flex-column gap-1" aria-label="Admin navigation">
+        <a class="nav-link" href="{{ url_for('admin.dashboard') }}"><i class="bi bi-grid me-2"></i>Dashboard</a>
+        <a class="nav-link" href="{{ url_for('admin.users') }}"><i class="bi bi-people me-2"></i>Users</a>
+        <a class="nav-link" href="{{ url_for('admin.drivers') }}"><i class="bi bi-person-badge me-2"></i>Drivers</a>
+        <a class="nav-link" href="{{ url_for('admin.passengers') }}"><i class="bi bi-person-walking me-2"></i>Passengers</a>
+        <a class="nav-link" href="{{ url_for('admin.rides') }}"><i class="bi bi-car-front me-2"></i>Rides</a>
+        <a class="nav-link" href="{{ url_for('admin.bookings') }}"><i class="bi bi-journal-check me-2"></i>Bookings</a>
+        <a class="nav-link" href="{{ url_for('admin.payments') }}"><i class="bi bi-credit-card me-2"></i>Payments</a>
+        <a class="nav-link" href="{{ url_for('admin.reports') }}"><i class="bi bi-graph-up me-2"></i>Reports &amp; Analytics</a>
+        <a class="nav-link" href="{{ url_for('admin.complaints') }}"><i class="bi bi-flag me-2"></i>Complaints</a>
+        <a class="nav-link" href="{{ url_for('admin.settings') }}"><i class="bi bi-gear me-2"></i>Settings &amp; Audit</a>
+    </nav>
+</div>

@@ -25,7 +25,9 @@
                 {% if payment.payment_date %}<div><strong>Paid At:</strong> {{ payment.payment_date.strftime('%Y-%m-%d %H:%M UTC') }}</div>{% endif %}
             </div>
 
-            {% if payment.payment_method == 'cash' %}
+            {% if payment.payment_status == 'cancelled' %}
+            <div class="alert alert-secondary mt-3 mb-0">This payment was cancelled because the booking is no longer active.</div>
+            {% elif payment.payment_method == 'cash' %}
                 {% if payment.payment_status == 'paid' %}
                 <div class="alert alert-success mt-3 mb-0"><i class="bi bi-check-circle me-1"></i>Cash has been confirmed as received.</div>
                 {% elif current_user.id == payment.driver_id %}
@@ -71,7 +73,7 @@
 {% endblock %}
 
 {% block extra_js %}
-{% if payment.payment_method == 'upi' and payment.payment_status != 'paid' and razorpay_key_id %}
+{% if payment.payment_method == 'upi' and payment.payment_status != 'paid' and booking.status == 'confirmed' and razorpay_key_id %}
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script>
 document.getElementById("upi-pay-button").addEventListener("click", async function () {

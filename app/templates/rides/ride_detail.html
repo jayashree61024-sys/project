@@ -46,7 +46,7 @@
     </div>
 
     <div class="col-lg-5">
-        {% if current_user.is_authenticated and current_user.id == ride.driver_id %}
+        {% if current_user.is_authenticated and current_user.id == ride.driver_id and operating_mode == 'driver' %}
         <div class="card stat-card p-4 mb-4">
             <h2 class="h5 fw-bold mb-3">Driver Ride Controls</h2>
             <div class="d-grid gap-2">
@@ -103,10 +103,13 @@
             {% endif %}
         </div>
 
-        {% elif current_user.is_authenticated and current_user.can_book() %}
+        {% elif current_user.is_authenticated and current_user.can_book() and operating_mode == 'passenger' %}
             {% if user_booking %}
-            <div class="card stat-card p-4 mb-4 border-success">
-                <h2 class="h5 fw-bold text-success mb-2"><i class="bi bi-check-circle me-1"></i>Your Booking is {{ user_booking.status|title }}</h2>
+            <div class="card stat-card p-4 mb-4 border-success" id="booking-{{ user_booking.id }}">
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                    <h2 class="h5 fw-bold text-success mb-0"><i class="bi bi-check-circle me-1"></i>Your Booking</h2>
+                    <span class="booking-status badge {% if user_booking.status == 'completed' %}bg-secondary{% else %}bg-success{% endif %}">{{ user_booking.status|title }}</span>
+                </div>
                 <p class="small text-muted mb-3">
                     Seats booked: <strong>{{ user_booking.seats_booked }}</strong> &bull;
                     Total: <strong>${{ "%.2f"|format(user_booking.total_price) }}</strong> &bull;
@@ -126,15 +129,15 @@
                         <i class="bi bi-geo-alt me-1"></i>View Live Driver Location
                     </a>
                     {% endif %}
-                    {% if user_booking.status == 'confirmed' and ride.status == 'scheduled' %}
-                    <form method="post" action="{{ url_for('bookings.cancel_booking', booking_id=user_booking.id) }}" onsubmit="return confirm('Cancel your booking and check alternative rides?');">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <button type="submit" class="btn btn-outline-danger w-100">Cancel Booking</button>
-                    </form>
+                    {% if user_booking_cancellable %}
+                    <button type="button" class="btn btn-outline-danger w-100 cancel-booking-action"
+                            data-cancel-booking data-cancel-url="{{ url_for('bookings.cancel_booking', booking_id=user_booking.id) }}">
+                        <i class="bi bi-x-circle me-1"></i>Cancel Booking
+                    </button>
                     {% endif %}
                 </div>
             </div>
-            {% elif ride.status == 'scheduled' and ride.available_seats > 0 %}
+            {% elif ride_is_bookable %}
             <div class="card stat-card p-4">
                 <h2 class="h5 fw-bold mb-3">Book This Ride</h2>
                 <form method="post" action="{{ url_for('bookings.book_ride', ride_id=ride.id) }}">
@@ -147,22 +150,39 @@
                     <p class="small text-muted">Your trip: {{ booking_route.pickup_name }} → {{ booking_route.dropoff_name }}</p>
                     <div class="mb-3">
                         <label for="seats_booked" class="form-label">Number of Seats</label>
-                        <input type="number" class="form-control" id="seats_booked" name="seats_booked" min="1" max="{{ ride.available_seats }}" value="1" required>
+                        <input type="number" class="form-control" id="seats_booked" name="seats_booked" min="1" max="{{ ride.available_seats }}" value="1" placeholder="Enter the number of seats to book" required>
                     </div>
                     <div class="mb-3">
-                        <label for="payment_method" class="form-label">Payment Method</label>
-                        <select class="form-select" id="payment_method" name="payment_method" required>
-                            <option value="cash">Cash</option>
-                            <option value="upi">UPI</option>
-                        </select>
-                        <div class="form-text">Pay the driver directly; RideLink does not process payments.</div>
+                        <fieldset>
+                            <legend class="form-label">Choose a Payment Method</legend>
+                            <div class="row g-2">
+                                <div class="col-sm-6">
+                                    <label class="payment-method-option w-100" for="payment-cash">
+                                        <input class="form-check-input me-2" type="radio" id="payment-cash" name="payment_method" value="cash" required>
+                                        <i class="bi bi-cash-coin me-2 text-success" aria-hidden="true"></i>Cash
+                                        <span class="d-block small text-muted ms-4">Pay the driver directly.</span>
+                                    </label>
+                                </div>
+                                <div class="col-sm-6">
+                                    <label class="payment-method-option w-100" for="payment-upi">
+                                        <input class="form-check-input me-2" type="radio" id="payment-upi" name="payment_method" value="upi" required>
+                                        <i class="bi bi-phone me-2 text-success" aria-hidden="true"></i>UPI
+                                        <span class="d-block small text-muted ms-4">Continue to secure payment confirmation.</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </fieldset>
                     </div>
                     <button type="submit" class="btn btn-success w-100 fw-semibold">Confirm Booking</button>
                 </form>
             </div>
             {% else %}
             <div class="card stat-card p-4 text-muted">
+                {% if ride.status == 'scheduled' and ride.available_seats > 0 and not ride_is_bookable %}
+                This ride has already departed and is no longer available for booking.
+                {% else %}
                 This ride is currently unavailable for new bookings ({{ ride.status }}).
+                {% endif %}
             </div>
             {% endif %}
         {% elif current_user.is_authenticated %}
@@ -172,6 +192,9 @@
         {% endif %}
     </div>
 </div>
+{% if current_user.can_book() and operating_mode == 'passenger' %}
+{% include "booking_cancellation_modal.html" %}
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}

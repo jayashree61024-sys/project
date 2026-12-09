@@ -7,13 +7,13 @@
     <form action="{{ url_for('rides.search') }}" method="get" class="row g-3 align-items-end">
         <div class="col-md-4">
             <label for="search-source" class="form-label small fw-semibold">Pickup Location</label>
-            <input type="text" class="form-control" id="search-source" name="source" value="{{ filters.source }}" placeholder="Search pickup with OpenStreetMap" autocomplete="off">
+            <input type="text" class="form-control" id="search-source" name="source" value="{{ filters.source }}" placeholder="Where would you like to be picked up?" autocomplete="off">
             <input type="hidden" id="search-source-lat" name="source_lat" value="{{ filters.source_lat }}">
             <input type="hidden" id="search-source-lng" name="source_lng" value="{{ filters.source_lng }}">
         </div>
         <div class="col-md-4">
             <label for="search-dest" class="form-label small fw-semibold">Drop-off Location</label>
-            <input type="text" class="form-control" id="search-dest" name="destination" value="{{ filters.destination }}" placeholder="Search destination with OpenStreetMap" autocomplete="off">
+            <input type="text" class="form-control" id="search-dest" name="destination" value="{{ filters.destination }}" placeholder="Where are you heading?" autocomplete="off">
             <input type="hidden" id="search-dest-lat" name="dest_lat" value="{{ filters.dest_lat }}">
             <input type="hidden" id="search-dest-lng" name="dest_lng" value="{{ filters.dest_lng }}">
         </div>
@@ -24,11 +24,11 @@
         </div>
         <div class="col-md-2 col-6">
             <label for="travel_date" class="form-label small fw-semibold">Date</label>
-            <input type="date" class="form-control" id="travel_date" name="travel_date" value="{{ filters.travel_date }}">
+            <input type="date" class="form-control" id="travel_date" name="travel_date" value="{{ filters.travel_date }}" placeholder="Select your preferred travel date">
         </div>
         <div class="col-md-1 col-6">
             <label for="seats" class="form-label small fw-semibold">Seats</label>
-            <input type="number" class="form-control" id="seats" name="seats" min="1" max="8" value="{{ filters.seats }}">
+            <input type="number" class="form-control" id="seats" name="seats" min="1" max="8" value="{{ filters.seats }}" placeholder="Number of passengers">
         </div>
         <div class="col-md-1">
             <button type="submit" class="btn btn-success w-100">Go</button>

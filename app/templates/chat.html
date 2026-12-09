@@ -19,9 +19,15 @@
                         Booking #{{ booking.id }} ({{ booking.status }})
                     </div>
                 </div>
-                <span class="badge bg-light text-dark border py-2 px-3">
-                    <i class="bi bi-shield-lock text-success me-1"></i>Phone Number Hidden
-                </span>
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <span class="badge bg-light text-dark border py-2 px-3">
+                        <i class="bi bi-shield-lock text-success me-1"></i>Phone Number Hidden
+                    </span>
+                    <a class="btn btn-sm btn-outline-danger"
+                       href="{{ url_for('bookings.report_booking_issue', booking_id=booking.id) }}">
+                        <i class="bi bi-flag me-1"></i>Report an issue
+                    </a>
+                </div>
             </div>
         </div>
 
@@ -65,7 +71,7 @@
             <div id="chat-error" class="alert alert-danger py-2 small d-none"></div>
 
             <form id="chat-form" class="d-flex gap-2">
-                <input type="text" id="chat-input" class="form-control" maxlength="2000" placeholder="Type your private message..." required>
+                <input type="text" id="chat-input" class="form-control" maxlength="2000" placeholder="Write a message to your driver or passenger..." required>
                 <button type="submit" class="btn btn-success px-4 fw-semibold">
                     <i class="bi bi-send me-1"></i>Send
                 </button>

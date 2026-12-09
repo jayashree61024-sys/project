@@ -4,7 +4,7 @@
 <h1 class="h3 fw-bold mb-4"><i class="bi bi-journal-check me-2 text-success"></i>My Rides & Bookings</h1>
 
 <div class="row g-4">
-    {% if current_user.can_book() %}
+    {% if operating_mode == 'passenger' %}
     <div class="col-lg-6">
         <div class="card stat-card p-3 p-md-4 h-100">
             <div class="d-flex justify-content-between align-items-center mb-3">
@@ -14,18 +14,20 @@
             {% if passenger_bookings %}
             <div class="list-group list-group-flush">
                 {% for b in passenger_bookings %}
-                <div class="list-group-item px-0">
+                <div class="list-group-item px-0" id="booking-{{ b.id }}">
                     <div class="d-flex justify-content-between align-items-start">
                         <div>
                             <div class="fw-bold">{{ b.ride.source_name }} &rarr; {{ b.ride.destination_name }}</div>
-                            <div class="small text-muted">
-                                {{ b.ride.travel_date }} {{ b.ride.departure_time.strftime('%H:%M') }} &bull;
-                                {{ b.seats_booked }} seat(s) &bull; ${{ "%.2f"|format(b.total_price) }} &bull;
-                                {{ b.payment_method|upper }}
+                            <div class="small text-muted mt-1">
+                                <div><strong>Driver:</strong> {{ b.ride.driver.full_name }}</div>
+                                <div><strong>Pickup:</strong> {{ b.ride.source_name }} &bull; <strong>Destination:</strong> {{ b.ride.destination_name }}</div>
+                                <div><strong>Travel:</strong> {{ b.ride.travel_date }} at {{ b.ride.departure_time.strftime('%H:%M') }}</div>
+                                <div>{{ b.seats_booked }} seat(s) &bull; Total ${{ "%.2f"|format(b.total_price) }} &bull; {{ b.payment_method|upper }} payment</div>
+                                <div><strong>Payment status:</strong> {{ b.payment.payment_status|title if b.payment else 'Not recorded' }}</div>
                             </div>
                         </div>
-                        <span class="badge {% if b.status == 'confirmed' %}bg-success{% elif b.status == 'completed' %}bg-secondary{% else %}bg-danger{% endif %}">
-                            {{ b.status }}
+                        <span class="booking-status badge {% if b.status == 'confirmed' %}bg-success{% elif b.status == 'completed' %}bg-secondary{% else %}bg-danger{% endif %}">
+                            {{ b.status|title }}
                         </span>
                     </div>
                     <div class="d-flex flex-wrap gap-2 mt-2">
@@ -41,6 +43,17 @@
                         <a href="{{ url_for('bookings.alternative_rides', cancellation_id=cancellation_by_booking[b.id].id) }}" class="btn btn-sm btn-warning text-dark">
                             View Alternatives
                         </a>
+                        {% elif b.status == 'cancelled' and admin_removal_by_booking.get(b.id) %}
+                        <a href="{{ url_for('bookings.admin_alternative_rides', removal_id=admin_removal_by_booking[b.id].id) }}" class="btn btn-sm btn-warning text-dark">
+                            View Alternatives
+                        </a>
+                        {% endif %}
+                        {% if b.id in cancellable_booking_ids %}
+                        <button type="button" class="btn btn-sm btn-outline-danger cancel-booking-action"
+                                data-cancel-booking data-cancel-url="{{ url_for('bookings.cancel_booking', booking_id=b.id) }}"
+                                aria-label="Cancel booking for {{ b.ride.source_name }} to {{ b.ride.destination_name }}">
+                            <i class="bi bi-x-circle me-1"></i>Cancel Booking
+                        </button>
                         {% endif %}
                     </div>
                 </div>
@@ -53,7 +66,7 @@
     </div>
     {% endif %}
 
-    {% if current_user.can_drive() %}
+    {% if operating_mode == 'driver' %}
     <div class="col-lg-6">
         <div class="card stat-card p-3 p-md-4 h-100">
             <div class="d-flex justify-content-between align-items-center mb-3">
@@ -175,5 +188,8 @@
         </table>
     </div>
 </div>
+{% endif %}
+{% if operating_mode == 'passenger' %}
+{% include "booking_cancellation_modal.html" %}
 {% endif %}
 {% endblock %}

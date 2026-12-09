@@ -7,8 +7,27 @@
         <h1 class="h2 fw-bold mb-1">Welcome, {{ current_user.full_name }}</h1>
         <p class="text-muted mb-0">Manage your rides, passengers, payments, and shared impact.</p>
     </div>
-    <a class="btn btn-success px-4" href="{{ url_for('rides.create_ride') }}"><i class="bi bi-plus-lg me-2"></i>Offer a ride</a>
+    <div class="d-flex flex-wrap gap-2">
+        {% if current_user.driver_verified %}
+        <a class="btn btn-success px-4" href="{{ url_for('rides.create_ride') }}"><i class="bi bi-plus-lg me-2"></i>Offer a ride</a>
+        {% else %}
+        <a class="btn btn-warning px-4" href="{{ url_for('auth.profile', _anchor='vehicle-details') }}">
+            <i class="bi bi-shield-check me-2"></i>Complete driver verification
+        </a>
+        {% endif %}
+        <form method="post" action="{{ url_for('auth.switch_mode') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="mode" value="passenger">
+            <button class="btn btn-outline-success px-4" type="submit">Switch to Passenger Mode</button>
+        </form>
+    </div>
 </section>
+
+{% if not current_user.driver_verified %}
+<div class="alert alert-warning">
+    Add your vehicle make, model, and registration plate in your profile, then request verification. Ride publishing is enabled after an administrator approves your details.
+</div>
+{% endif %}
 
 <div class="row g-3 mb-4">
     <div class="col-sm-6 col-lg"><div class="dashboard-stat"><span class="text-muted small">Active rides</span><strong>{{ active_rides|length }}</strong></div></div>
@@ -58,7 +77,11 @@
     {% else %}
     <div class="text-center py-4">
         <p class="text-muted">You have not offered a ride yet.</p>
+        {% if not current_user.driver_verified %}
+        <a class="btn btn-outline-success" href="{{ url_for('auth.profile', _anchor='vehicle-details') }}">Complete verification</a>
+        {% else %}
         <a class="btn btn-success" href="{{ url_for('rides.create_ride') }}">Publish your first ride</a>
+        {% endif %}
     </div>
     {% endif %}
 </section>

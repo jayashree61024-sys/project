@@ -1,0 +1,123 @@
+{% extends "admin/layout.html" %}
+{% block title %}{{ 'Reports & Analytics' if reports else 'Admin Dashboard' }} — RideLink{% endblock %}
+{% block admin_content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <p class="section-kicker mb-1">RideLink administration</p>
+        <h1 class="h2 fw-bold mb-0">{{ 'Reports & Analytics' if reports else 'Platform Dashboard' }}</h1>
+    </div>
+    <span class="text-muted small">Live statistics from platform records</span>
+</div>
+
+<div class="row g-3 mb-4">
+    {% set cards = [
+        ('Registered users', counts.total_users, 'bi-people'),
+        ('Passengers', counts.passengers, 'bi-person-walking'),
+        ('Drivers', counts.drivers, 'bi-person-badge'),
+        ('Rides offered', counts.total_rides, 'bi-car-front'),
+        ('Active rides', counts.active_rides, 'bi-broadcast'),
+        ('Completed rides', counts.completed_rides, 'bi-check2-circle'),
+        ('Bookings', counts.bookings, 'bi-journal-check'),
+        ('Cancelled rides', counts.cancelled_rides, 'bi-x-circle'),
+        ('Payment transactions', counts.payments, 'bi-credit-card')
+    ] %}
+    {% for label, value, icon in cards %}
+    <div class="col-6 col-md-4 col-xl-3">
+        <div class="card stat-card h-100 p-3">
+            <div class="d-flex align-items-center gap-3">
+                <span class="fs-4 text-success"><i class="bi {{ icon }}"></i></span>
+                <div><div class="small text-muted">{{ label }}</div><div class="h3 fw-bold mb-0">{{ value }}</div></div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<h2 class="h5 fw-bold mb-3">Ride and registration activity</h2>
+<div class="row g-3 mb-4">
+    {% for label, value in [('Today', periods.today_rides), ('Last 7 days', periods.week_rides), ('This month', periods.month_rides)] %}
+    <div class="col-md-4"><div class="card stat-card p-3"><span class="small text-muted">{{ label }} rides offered</span><strong class="fs-4">{{ value }}</strong></div></div>
+    {% endfor %}
+    {% for label, value in [('Today', periods.today_signups), ('Last 7 days', periods.week_signups), ('This month', periods.month_signups)] %}
+    <div class="col-md-4"><div class="card stat-card p-3"><span class="small text-muted">{{ label }} registrations</span><strong class="fs-4">{{ value }}</strong></div></div>
+    {% endfor %}
+</div>
+<div class="row g-3 mb-4">
+    {% for label, value in [('Today', periods.today_bookings), ('Last 7 days', periods.week_bookings), ('This month', periods.month_bookings)] %}
+    <div class="col-md-4"><div class="card stat-card p-3"><span class="small text-muted">{{ label }} bookings</span><strong class="fs-4">{{ value }}</strong></div></div>
+    {% endfor %}
+    {% for label, value in [('Today', periods.today_cancellations), ('Last 7 days', periods.week_cancellations), ('This month', periods.month_cancellations)] %}
+    <div class="col-md-4"><div class="card stat-card p-3"><span class="small text-muted">{{ label }} booking cancellations</span><strong class="fs-4">{{ value }}</strong></div></div>
+    {% endfor %}
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-xl-8">
+        <div class="card stat-card p-3 p-md-4 h-100">
+            <h2 class="h6 fw-bold">Daily rides and bookings — last 7 days</h2>
+            <div class="chart-container"><canvas id="activity-chart" aria-label="Daily ride and booking trend"></canvas></div>
+        </div>
+    </div>
+    <div class="col-xl-4">
+        <div class="card stat-card p-3 p-md-4 h-100">
+            <h2 class="h6 fw-bold">Payment totals by status</h2>
+            <div class="chart-container"><canvas id="payment-chart" aria-label="Payment totals by status"></canvas></div>
+        </div>
+    </div>
+</div>
+<div class="row g-3 mb-4">
+    <div class="col-lg-7">
+        <div class="card stat-card p-3 p-md-4 h-100">
+            <h2 class="h6 fw-bold">Passenger sign-ups and driver verifications — last 7 days</h2>
+            <div class="chart-container"><canvas id="registration-chart" aria-label="Daily passenger and driver registration trend"></canvas></div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card stat-card p-3 p-md-4 h-100">
+            <h2 class="h6 fw-bold">Environmental impact recorded</h2>
+            <div class="row g-3 mt-1">
+                <div class="col-6"><div class="small text-muted">Estimated fuel saved</div><strong class="fs-4">{{ "%.2f"|format(environmental.fuel_saved or 0) }} L</strong></div>
+                <div class="col-6"><div class="small text-muted">Estimated CO₂ reduced</div><strong class="fs-4">{{ "%.2f"|format(environmental.co2_reduced or 0) }} kg</strong></div>
+            </div>
+            <p class="small text-muted mt-3 mb-0">Estimates are summed from completed-ride environmental records.</p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{{ super() }}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+(() => {
+    const data = {{ chart_data|tojson }};
+    const colors = {green: "#146c43", mint: "#42bd8a", amber: "#e5a839", red: "#cf5963", blue: "#5288bb"};
+    const chart = (id, config) => {
+        const canvas = document.getElementById(id);
+        if (canvas) new Chart(canvas, config);
+    };
+    chart("activity-chart", {
+        type: "bar",
+        data: {labels: data.labels, datasets: [
+            {label: "Rides", data: data.rides, backgroundColor: colors.green, borderRadius: 5},
+            {label: "Bookings", data: data.bookings, backgroundColor: colors.mint, borderRadius: 5},
+            {label: "Booking cancellations", data: data.cancellations, backgroundColor: colors.amber, borderRadius: 5}
+        ]},
+        options: {responsive: true, maintainAspectRatio: false, scales: {y: {beginAtZero: true, ticks: {precision: 0}}}}
+    });
+    chart("registration-chart", {
+        type: "line",
+        data: {labels: data.labels, datasets: [
+            {label: "Passenger sign-ups", data: data.passengers, borderColor: colors.green, backgroundColor: colors.green, tension: 0.25},
+            {label: "Driver verifications", data: data.drivers, borderColor: colors.blue, backgroundColor: colors.blue, tension: 0.25}
+        ]},
+        options: {responsive: true, maintainAspectRatio: false, scales: {y: {beginAtZero: true, ticks: {precision: 0}}}}
+    });
+    chart("payment-chart", {
+        type: "doughnut",
+        data: {labels: data.payments.labels, datasets: [{data: data.payments.values, backgroundColor: [colors.amber, colors.green, colors.red, colors.blue, colors.mint]}]},
+        options: {responsive: true, maintainAspectRatio: false}
+    });
+})();
+</script>
+{% endblock %}

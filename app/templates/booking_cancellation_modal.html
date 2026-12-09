@@ -1,0 +1,26 @@
+<div id="booking-cancellation-alert" class="container d-none mt-3" role="status" aria-live="polite"></div>
+<div class="modal fade" id="bookingCancellationModal" tabindex="-1" aria-labelledby="bookingCancellationModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form id="booking-cancellation-form" method="post">
+                <div class="modal-header">
+                    <h2 class="modal-title h5 fw-bold" id="bookingCancellationModalLabel">Cancel this booking?</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-secondary">The reserved seat will be released to other travellers. You can optionally tell the driver why you are cancelling.</p>
+                    <div id="booking-cancellation-error" class="alert alert-danger d-none" role="alert"></div>
+                    <label for="booking-cancellation-reason" class="form-label">Cancellation reason <span class="text-muted">(optional)</span></label>
+                    <textarea id="booking-cancellation-reason" class="form-control" name="reason" rows="3" maxlength="255" placeholder="Share a brief reason for cancelling"></textarea>
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Keep booking</button>
+                    <button id="booking-cancellation-submit" type="submit" class="btn btn-danger">
+                        <i class="bi bi-x-circle me-1"></i>Confirm cancellation
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

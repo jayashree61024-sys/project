@@ -11,7 +11,7 @@ from flask import Blueprint, abort, current_app, flash, jsonify, redirect, rende
 from flask_login import current_user, login_required
 
 from app.extensions import db
-from app.models import Booking, Cancellation, Notification, Ride
+from app.models import AdminRideRemoval, Booking, Cancellation, Notification, Ride
 from app.services.environmental_service import (
     get_user_environmental_summary,
     record_environmental_impact_for_ride,
@@ -19,7 +19,12 @@ from app.services.environmental_service import (
 from app.services.maps_service import haversine_km, validate_coordinates
 from app.services.route_matching_service import find_matching_rides
 from app.services.tracking_service import stop_ride_tracking
-from app.security import driver_required, passenger_required, ride_owner_required
+from app.security import (
+    current_operating_mode,
+    driver_required,
+    passenger_required,
+    ride_owner_required,
+)
 
 rides_bp = Blueprint("rides", __name__)
 
@@ -123,15 +128,16 @@ def map_route_information():
 
 
 @rides_bp.route("/")
-@login_required
 def index():
-    return redirect(url_for("rides.dashboard"))
+    return render_template("index.html")
 
 
 @rides_bp.route("/dashboard")
 @login_required
 def dashboard():
-    if current_user.can_drive():
+    if current_user.is_admin_account:
+        return redirect(url_for("admin.dashboard"))
+    if current_operating_mode() == "driver":
         rides = (
             Ride.query.filter_by(driver_id=current_user.id)
             .order_by(Ride.travel_date.asc(), Ride.departure_time.asc())
@@ -172,6 +178,15 @@ def dashboard():
         .order_by(Booking.created_at.desc())
         .all()
     )
+    cancellable_booking_ids = {
+        booking.id
+        for booking in bookings
+        if booking.status == "confirmed"
+        and booking.ride.status == "scheduled"
+        and datetime.combine(
+            booking.ride.travel_date, booking.ride.departure_time
+        ) > datetime.now()
+    }
     upcoming_bookings = [
         booking for booking in bookings
         if booking.status == "confirmed" and booking.ride.status == "scheduled"
@@ -188,6 +203,7 @@ def dashboard():
         "passenger_dashboard.html",
         upcoming_bookings=upcoming_bookings[:5],
         upcoming_booking_count=len(upcoming_bookings),
+        cancellable_booking_ids=cancellable_booking_ids,
         active_bookings=active_bookings,
         recent_bookings=recent_bookings,
         environmental_summary=get_user_environmental_summary(current_user.id),
@@ -305,6 +321,13 @@ def search():
 @rides_bp.route("/rides/create", methods=["GET", "POST"])
 @driver_required
 def create_ride():
+    if not current_user.driver_verified:
+        flash(
+            "Complete your vehicle details and receive driver verification before offering a ride.",
+            "warning",
+        )
+        return redirect(url_for("auth.profile", _anchor="vehicle-details"))
+
     if request.method == "POST":
         source_name = (request.form.get("source_name") or "").strip()
         source_place_id = (request.form.get("source_place_id") or "").strip() or None
@@ -565,7 +588,18 @@ def ride_detail(ride_id: int):
     return render_template(
         "rides/ride_detail.html",
         ride=ride,
+        ride_is_bookable=(
+            ride.status == "scheduled"
+            and ride.available_seats > 0
+            and datetime.combine(ride.travel_date, ride.departure_time) > datetime.now()
+        ),
         user_booking=user_booking,
+        user_booking_cancellable=(
+            user_booking is not None
+            and user_booking.status == "confirmed"
+            and ride.status == "scheduled"
+            and datetime.combine(ride.travel_date, ride.departure_time) > datetime.now()
+        ),
         confirmed_bookings=confirmed_bookings,
         booking_route=booking_route,
     )
@@ -653,27 +687,55 @@ def complete_ride(ride_id: int):
 @rides_bp.route("/my-rides")
 @login_required
 def my_rides():
-    driven_rides = (
-        Ride.query.filter_by(driver_id=current_user.id)
-        .order_by(Ride.travel_date.desc(), Ride.departure_time.desc())
-        .all()
-    )
-    passenger_bookings = (
-        Booking.query.filter_by(passenger_id=current_user.id)
-        .order_by(Booking.created_at.desc())
-        .all()
-    )
-    cancellations = (
-        Cancellation.query.filter_by(passenger_id=current_user.id)
-        .order_by(Cancellation.cancelled_at.desc())
-        .all()
-    )
+    if current_user.is_admin_account:
+        return redirect(url_for("admin.dashboard"))
+
+    driven_rides = []
+    passenger_bookings = []
+    cancellations = []
+    admin_removals = []
+    if current_operating_mode() == "driver":
+        driven_rides = (
+            Ride.query.filter_by(driver_id=current_user.id)
+            .order_by(Ride.travel_date.desc(), Ride.departure_time.desc())
+            .all()
+        )
+    else:
+        passenger_bookings = (
+            Booking.query.filter_by(passenger_id=current_user.id)
+            .order_by(Booking.created_at.desc())
+            .all()
+        )
+        cancellations = (
+            Cancellation.query.filter_by(passenger_id=current_user.id)
+            .order_by(Cancellation.cancelled_at.desc())
+            .all()
+        )
+        admin_removals = (
+            AdminRideRemoval.query.join(
+                Booking, AdminRideRemoval.booking_id == Booking.id
+            )
+            .filter(Booking.passenger_id == current_user.id)
+            .all()
+        )
     cancellation_by_booking = {c.booking_id: c for c in cancellations}
+    admin_removal_by_booking = {removal.booking_id: removal for removal in admin_removals}
+    cancellable_booking_ids = {
+        booking.id
+        for booking in passenger_bookings
+        if booking.status == "confirmed"
+        and booking.ride.status == "scheduled"
+        and datetime.combine(
+            booking.ride.travel_date, booking.ride.departure_time
+        ) > datetime.now()
+    }
 
     return render_template(
         "rides/my_rides.html",
         driven_rides=driven_rides,
         passenger_bookings=passenger_bookings,
+        cancellable_booking_ids=cancellable_booking_ids,
         cancellation_by_booking=cancellation_by_booking,
+        admin_removal_by_booking=admin_removal_by_booking,
         cancellations=cancellations,
     )

@@ -42,6 +42,8 @@ def create_user(
         role=role,
         phone_number=phone_number,
         vehicle_make_model="Toyota Corolla",
+        vehicle_plate="TEST-001",
+        driver_verified=True,
     )
     user.set_password(password)
     db.session.add(user)
@@ -93,10 +95,19 @@ def create_ride(
     return ride
 
 
-def login_as(client, email: str, password: str = "secret123"):
+def login_as(
+    client, email: str, password: str = "secret123", mode: str | None = None
+):
     client.post("/logout")
-    return client.post(
+    response = client.post(
         "/login",
         data={"email": email, "password": password},
         follow_redirects=True,
     )
+    if mode in ("passenger", "driver"):
+        response = client.post(
+            "/switch-mode",
+            data={"mode": mode},
+            follow_redirects=True,
+        )
+    return response

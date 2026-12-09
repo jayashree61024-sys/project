@@ -41,6 +41,8 @@ def create_upi_order(payment: Payment) -> dict:
         raise PaymentError("This booking does not use UPI payment.")
     if payment.payment_status == "paid":
         raise PaymentError("This payment has already been paid.")
+    if payment.booking.status != "confirmed":
+        raise PaymentError("This booking is no longer active for payment.")
 
     key_id = current_app.config.get("RAZORPAY_KEY_ID", "")
     key_secret = current_app.config.get("RAZORPAY_KEY_SECRET", "")
@@ -108,6 +110,8 @@ def verify_upi_payment(
         if payment.transaction_id == razorpay_payment_id:
             return payment
         raise PaymentError("This booking has already been paid.")
+    if payment.booking.status != "confirmed":
+        raise PaymentError("This booking is no longer active for payment.")
 
     if not order_id or not razorpay_payment_id or not razorpay_signature:
         raise PaymentError("Incomplete UPI payment verification data.")

@@ -1,0 +1,27 @@
+{% extends "admin/layout.html" %}
+{% block title %}Settings — RideLink Admin{% endblock %}
+{% block admin_content %}
+<div class="mb-3"><p class="section-kicker mb-1">Administrator account</p><h1 class="h2 fw-bold mb-0">Settings &amp; Audit Log</h1></div>
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card stat-card p-4">
+            <h2 class="h5 fw-bold">Admin profile</h2>
+            <form method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="mb-3"><label class="form-label" for="admin-name">Full name</label><input class="form-control" id="admin-name" name="full_name" value="{{ current_user.full_name }}" maxlength="120" required></div>
+                <div class="mb-3"><label class="form-label" for="admin-email">Email address</label><input class="form-control" type="email" id="admin-email" name="email" value="{{ current_user.email }}" maxlength="120" required></div>
+                <button class="btn btn-success">Save profile</button>
+            </form>
+            <p class="small text-muted mt-3 mb-0">Administrator access is created through the secure <code>flask create-admin</code> command. Public admin registration is disabled.</p>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="card stat-card p-4">
+            <h2 class="h5 fw-bold">Recent administrative activity</h2>
+            {% if actions %}
+            <div class="table-responsive"><table class="table table-sm admin-table mb-0"><thead><tr><th>Admin</th><th>Action</th><th>Details</th><th>Date</th></tr></thead><tbody>{% for action in actions %}<tr><td>{{ action.administrator.full_name }}</td><td>{{ action.action|replace('_', ' ')|title }}</td><td>{{ action.details }}</td><td>{{ action.created_at.strftime('%b %d, %Y %H:%M') }}</td></tr>{% endfor %}</tbody></table></div>
+            {% else %}<p class="text-muted mb-0">No administrative activity recorded yet.</p>{% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

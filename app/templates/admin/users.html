@@ -1,0 +1,44 @@
+{% extends "admin/layout.html" %}
+{% block title %}Users — RideLink Admin{% endblock %}
+{% block admin_content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div><p class="section-kicker mb-1">Account administration</p><h1 class="h2 fw-bold mb-0">Users</h1></div>
+    <span class="text-muted small">{{ page.total }} account(s)</span>
+</div>
+<form class="card stat-card p-3 mb-3" method="get">
+    <div class="row g-2">
+        <div class="col-md-6"><label class="form-label" for="user-search">Search by name or email</label><input id="user-search" class="form-control" name="q" value="{{ search }}" placeholder="Enter a name or email address"></div>
+        <div class="col-md-4"><label class="form-label" for="user-role">Account type</label><select class="form-select" id="user-role" name="role"><option value="all" {{ 'selected' if role_filter == 'all' }}>All accounts</option><option value="passenger" {{ 'selected' if role_filter == 'passenger' }}>Passengers</option><option value="driver" {{ 'selected' if role_filter == 'driver' }}>Drivers</option><option value="admin" {{ 'selected' if role_filter == 'admin' }}>Administrators</option></select></div>
+        <div class="col-md-2 d-flex align-items-end"><button class="btn btn-success w-100" type="submit">Filter</button></div>
+    </div>
+</form>
+<div class="card stat-card p-3">
+    <div class="table-responsive">
+        <table class="table table-hover admin-table mb-0">
+            <thead><tr><th>User</th><th>Capabilities</th><th>Driver verification</th><th>Phone</th><th>Registered</th><th>Account status</th><th></th></tr></thead>
+            <tbody>
+            {% for user in page.items %}
+                <tr>
+                    <td><strong>{{ user.full_name }}</strong><div class="small text-muted">{{ user.email }}</div></td>
+                    <td>{{ 'Admin' if user.is_admin_account else 'Passenger + Driver' }}</td>
+                    <td>{% if user.is_admin_account %}—{% elif user.driver_verified %}<span class="badge text-bg-success">Verified</span>{% elif user.driver_verification_requested %}<span class="badge text-bg-warning">Pending</span>{% else %}<span class="badge text-bg-secondary">Not verified</span>{% endif %}</td>
+                    <td>{{ user.phone_number or '—' }}</td>
+                    <td>{{ user.created_at.strftime('%b %d, %Y') }}</td>
+                    <td>{% if user.is_blocked %}<span class="badge text-bg-danger">Blocked</span>{% elif not user.is_active_account %}<span class="badge text-bg-secondary">Deactivated</span>{% else %}<span class="badge text-bg-success">Active</span>{% endif %}</td>
+                    <td><a class="btn btn-sm btn-outline-success" href="{{ url_for('admin.user_detail', user_id=user.id) }}">View profile</a></td>
+                </tr>
+            {% else %}
+                <tr><td colspan="7" class="text-center text-muted py-4">No matching accounts found.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if page.pages > 1 %}
+    <nav class="pt-3" aria-label="User pages"><ul class="pagination pagination-sm mb-0">
+        {% if page.has_prev %}<li class="page-item"><a class="page-link" href="{{ url_for('admin.users', page=page.prev_num, role=role_filter, q=search) }}">Previous</a></li>{% endif %}
+        <li class="page-item disabled"><span class="page-link">{{ page.page }} / {{ page.pages }}</span></li>
+        {% if page.has_next %}<li class="page-item"><a class="page-link" href="{{ url_for('admin.users', page=page.next_num, role=role_filter, q=search) }}">Next</a></li>{% endif %}
+    </ul></nav>
+    {% endif %}
+</div>
+{% endblock %}

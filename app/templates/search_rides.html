@@ -8,13 +8,13 @@
     <form id="ride-search-form" action="{{ url_for('rides.search') }}" method="get" class="row g-3 align-items-end">
         <div class="col-md-6">
             <label for="search-source" class="form-label small fw-semibold">Pickup Location</label>
-            <input type="text" class="form-control" id="search-source" name="source" value="{{ filters.source }}" placeholder="Choose a pickup from OpenStreetMap suggestions" autocomplete="off" required>
+            <input type="text" class="form-control" id="search-source" name="source" value="{{ filters.source }}" placeholder="Where would you like to be picked up?" autocomplete="off" required>
             <input type="hidden" id="search-source-lat" name="source_lat" value="{{ filters.source_lat }}">
             <input type="hidden" id="search-source-lng" name="source_lng" value="{{ filters.source_lng }}">
         </div>
         <div class="col-md-6">
-            <label for="search-dest" class="form-label small fw-semibold">Drop-off Location</label>
-            <input type="text" class="form-control" id="search-dest" name="destination" value="{{ filters.destination }}" placeholder="Choose a destination from suggestions" autocomplete="off" required>
+            <label for="search-dest" class="form-label small fw-semibold">Destination</label>
+            <input type="text" class="form-control" id="search-dest" name="destination" value="{{ filters.destination }}" placeholder="Where are you heading?" autocomplete="off" required>
             <input type="hidden" id="search-dest-lat" name="dest_lat" value="{{ filters.dest_lat }}">
             <input type="hidden" id="search-dest-lng" name="dest_lng" value="{{ filters.dest_lng }}">
         </div>
@@ -34,15 +34,15 @@
         </div>
         <div class="col-sm-4">
             <label for="travel_date" class="form-label small fw-semibold">Travel Date</label>
-            <input type="date" class="form-control" id="travel_date" name="travel_date" value="{{ filters.travel_date }}" min="{{ today }}" required>
+            <input type="date" class="form-control" id="travel_date" name="travel_date" value="{{ filters.travel_date }}" min="{{ today }}" placeholder="Select your preferred travel date" required>
         </div>
         <div class="col-sm-4">
             <label for="preferred_departure_time" class="form-label small fw-semibold">Preferred Departure Time (optional)</label>
-            <input type="time" class="form-control" id="preferred_departure_time" name="preferred_departure_time" value="{{ filters.preferred_departure_time }}">
+            <input type="time" class="form-control" id="preferred_departure_time" name="preferred_departure_time" value="{{ filters.preferred_departure_time }}" placeholder="Choose your preferred departure time">
         </div>
         <div class="col-sm-2 col-6">
             <label for="seats" class="form-label small fw-semibold">Seats</label>
-            <input type="number" class="form-control" id="seats" name="seats" min="1" max="8" value="{{ filters.seats }}" required>
+            <input type="number" class="form-control" id="seats" name="seats" min="1" max="8" value="{{ filters.seats }}" placeholder="Number of passengers" required>
         </div>
         <div class="col-sm-2 col-6">
             <button type="submit" class="btn btn-success w-100">Find Rides</button>

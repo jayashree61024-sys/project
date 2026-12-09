@@ -1,0 +1,160 @@
+{% extends "admin/layout.html" %}
+{% block title %}Complaints — RideLink Admin{% endblock %}
+{% block admin_content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <p class="section-kicker mb-1">Trust and safety</p>
+        <h1 class="h2 fw-bold mb-0">Complaints and reports</h1>
+    </div>
+    <span class="text-muted small">{{ complaint_page.total + page.total }} report(s)</span>
+</div>
+
+<section class="mb-5">
+    <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+        <h2 class="h4 fw-bold mb-0">Booking and participant complaints</h2>
+        <span class="text-muted small">{{ complaint_page.total }} complaint(s)</span>
+    </div>
+    <div class="d-grid gap-3">
+    {% for complaint in complaint_page.items %}
+        <article class="card stat-card p-3 p-md-4">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                <div>
+                    <h3 class="h6 fw-bold mb-1">
+                        Complaint #{{ complaint.id }} · {{ complaint.category|replace('_', ' ')|title }}
+                    </h3>
+                    <p class="small text-muted mb-1">
+                        Reported by {{ complaint.reporter.full_name }} on
+                        {{ complaint.created_at.strftime('%b %d, %Y %H:%M') }}
+                        {% if complaint.reported_user %}
+                        · About {{ complaint.reported_user.full_name }}
+                        {% endif %}
+                    </p>
+                    <p class="small text-muted mb-0">
+                        Booking #{{ complaint.booking_id }} ·
+                        {{ complaint.ride.source_name }} → {{ complaint.ride.destination_name }} ·
+                        {{ complaint.ride.travel_date }} · Driver: {{ complaint.ride.driver.full_name }} ·
+                        Passenger: {{ complaint.booking.passenger.full_name }}
+                    </p>
+                </div>
+                <span class="badge {{ 'text-bg-success' if complaint.status == 'resolved' else 'text-bg-warning' if complaint.status == 'in_review' else 'text-bg-secondary' }}">
+                    {{ complaint.status|replace('_', ' ')|title }}
+                </span>
+            </div>
+            <div class="border rounded-3 bg-light p-3 my-3">
+                <strong>Report details</strong>
+                <p class="mb-0 mt-1">{{ complaint.description }}</p>
+            </div>
+            <form method="post" action="{{ url_for('admin.review_support_complaint', complaint_id=complaint.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label" for="support-status-{{ complaint.id }}">Review status</label>
+                        <select class="form-select" id="support-status-{{ complaint.id }}" name="status">
+                            {% for value, label in [('open', 'Open'), ('in_review', 'In review'), ('resolved', 'Resolved')] %}
+                            <option value="{{ value }}" {{ 'selected' if complaint.status == value }}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-7">
+                        <label class="form-label" for="support-action-{{ complaint.id }}">Administrative action / notes</label>
+                        <input class="form-control" id="support-action-{{ complaint.id }}" name="action_taken"
+                               maxlength="500" value="{{ complaint.action_taken or '' }}"
+                               placeholder="Record the action taken or next steps">
+                    </div>
+                    <div class="col-md-2">
+                        <button class="btn btn-success w-100" type="submit">Save review</button>
+                    </div>
+                </div>
+            </form>
+        </article>
+    {% else %}
+        <div class="card stat-card p-4 text-center text-muted">No booking or participant complaints have been submitted.</div>
+    {% endfor %}
+    </div>
+    {% if complaint_page.pages > 1 %}
+    <nav class="pt-3" aria-label="Booking complaint pages">
+        <ul class="pagination pagination-sm">
+            {% if complaint_page.has_prev %}
+            <li class="page-item"><a class="page-link" href="{{ url_for('admin.complaints', complaint_page=complaint_page.prev_num, message_page=page.page) }}">Previous complaints</a></li>
+            {% endif %}
+            <li class="page-item disabled"><span class="page-link">{{ complaint_page.page }} / {{ complaint_page.pages }}</span></li>
+            {% if complaint_page.has_next %}
+            <li class="page-item"><a class="page-link" href="{{ url_for('admin.complaints', complaint_page=complaint_page.next_num, message_page=page.page) }}">Next complaints</a></li>
+            {% endif %}
+        </ul>
+    </nav>
+    {% endif %}
+</section>
+
+<section>
+    <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+        <h2 class="h4 fw-bold mb-0">Reported messages</h2>
+        <span class="text-muted small">{{ page.total }} report(s)</span>
+    </div>
+    <div class="d-grid gap-3">
+    {% for message in page.items %}
+        <article class="card stat-card p-3 p-md-4">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                <div>
+                    <h3 class="h6 fw-bold mb-1">Message report #{{ message.id }} · Reported user: {{ message.sender.full_name }}</h3>
+                    <p class="small text-muted mb-0">
+                        Reported by {{ message.reported_by.full_name if message.reported_by else 'A conversation participant' }}
+                        on {{ message.reported_at.strftime('%b %d, %Y %H:%M') if message.reported_at else message.created_at.strftime('%b %d, %Y %H:%M') }}
+                    </p>
+                    <p class="small text-muted mb-0">
+                        Booking #{{ message.booking_id }} · {{ message.booking.ride.source_name }} →
+                        {{ message.booking.ride.destination_name }} · {{ message.booking.ride.travel_date }} ·
+                        Driver: {{ message.booking.ride.driver.full_name }} · Passenger: {{ message.booking.passenger.full_name }}
+                    </p>
+                </div>
+                <span class="badge {{ 'text-bg-success' if message.admin_review and message.admin_review.status == 'resolved' else 'text-bg-warning' if message.admin_review and message.admin_review.status == 'in_review' else 'text-bg-secondary' }}">
+                    {{ message.admin_review.status|replace('_', ' ')|title if message.admin_review else 'Open' }}
+                </span>
+            </div>
+            <div class="border rounded-3 bg-light p-3 my-3">
+                <strong>Reported content:</strong>
+                <p class="mb-1">{{ message.content }}</p>
+                <small class="text-muted">Reason: {{ message.report_reason or 'Not provided' }}</small>
+            </div>
+            <form method="post" action="{{ url_for('admin.review_complaint', message_id=message.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label" for="report-status-{{ message.id }}">Review status</label>
+                        <select class="form-select" id="report-status-{{ message.id }}" name="status">
+                            {% for value, label in [('open', 'Open'), ('in_review', 'In review'), ('resolved', 'Resolved')] %}
+                            <option value="{{ value }}" {{ 'selected' if not message.admin_review and value == 'open' or message.admin_review and message.admin_review.status == value }}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-7">
+                        <label class="form-label" for="action-note-{{ message.id }}">Administrative action / notes</label>
+                        <input class="form-control" id="action-note-{{ message.id }}" name="action_taken"
+                               maxlength="500" value="{{ message.admin_review.action_taken or '' if message.admin_review else '' }}"
+                               placeholder="Record the action taken or next steps">
+                    </div>
+                    <div class="col-md-2">
+                        <button class="btn btn-success w-100" type="submit">Save review</button>
+                    </div>
+                </div>
+            </form>
+        </article>
+    {% else %}
+        <div class="card stat-card p-4 text-center text-muted">No inappropriate messages have been reported.</div>
+    {% endfor %}
+    </div>
+    {% if page.pages > 1 %}
+    <nav class="pt-3" aria-label="Reported message pages">
+        <ul class="pagination pagination-sm">
+            {% if page.has_prev %}
+            <li class="page-item"><a class="page-link" href="{{ url_for('admin.complaints', complaint_page=complaint_page.page, message_page=page.prev_num) }}">Previous messages</a></li>
+            {% endif %}
+            <li class="page-item disabled"><span class="page-link">{{ page.page }} / {{ page.pages }}</span></li>
+            {% if page.has_next %}
+            <li class="page-item"><a class="page-link" href="{{ url_for('admin.complaints', complaint_page=complaint_page.page, message_page=page.next_num) }}">Next messages</a></li>
+            {% endif %}
+        </ul>
+    </nav>
+    {% endif %}
+</section>
+{% endblock %}

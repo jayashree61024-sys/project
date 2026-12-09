@@ -41,7 +41,7 @@ def test_alternative_rides_ranked_and_require_passenger_confirmation(client, app
         pax_id = pax.id
 
     login_as(client, "pax@example.com")
-    client.post(f"/rides/{orig_id}/book", data={"seats_booked": 2}, follow_redirects=True)
+    client.post(f"/rides/{orig_id}/book", data={"seats_booked": 2, "payment_method": "cash"}, follow_redirects=True)
     with app.app_context():
         booking_id = Booking.query.filter_by(ride_id=orig_id, passenger_id=pax_id).first().id
 
@@ -57,10 +57,21 @@ def test_alternative_rides_ranked_and_require_passenger_confirmation(client, app
         cancellation_id = cancellation.id
         assert cancellation.alternative_status == "pending_selection"
 
+    missing_method = client.post(
+        f"/alternatives/{cancellation_id}/confirm",
+        data={"target_ride_id": alt_good_id},
+        follow_redirects=True,
+    )
+    assert b"Choose cash or UPI" in missing_method.data
+    with app.app_context():
+        assert Booking.query.filter_by(
+            ride_id=alt_good_id, passenger_id=pax_id, status="confirmed"
+        ).first() is None
+
     # Now passenger explicitly confirms the alternative ride
     confirm_res = client.post(
         f"/alternatives/{cancellation_id}/confirm",
-        data={"target_ride_id": alt_good_id},
+        data={"target_ride_id": alt_good_id, "payment_method": "cash"},
         follow_redirects=True,
     )
     assert confirm_res.status_code == 200

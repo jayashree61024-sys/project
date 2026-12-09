@@ -13,7 +13,7 @@ def test_private_messaging_authorization_privacy_and_reporting(client, app):
 
     # Book ride as passenger
     login_as(client, "pax@example.com")
-    client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1}, follow_redirects=True)
+    client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1, "payment_method": "cash"}, follow_redirects=True)
     with app.app_context():
         booking_id = Booking.query.filter_by(ride_id=ride_id).first().id
 

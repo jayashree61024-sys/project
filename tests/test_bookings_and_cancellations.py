@@ -22,6 +22,7 @@ def test_booking_rechecks_passenger_route_direction(client, app):
         f"/rides/{ride_id}/book",
         data={
             "seats_booked": 1,
+            "payment_method": "cash",
             "pickup_lat": route_points[1][0],
             "pickup_lng": route_points[1][1],
             "dropoff_lat": route_points[0][0],
@@ -38,6 +39,7 @@ def test_booking_rechecks_passenger_route_direction(client, app):
         f"/rides/{ride_id}/book",
         data={
             "seats_booked": 1,
+            "payment_method": "cash",
             "pickup_lat": route_points[0][0],
             "pickup_lng": route_points[0][1],
             "dropoff_lat": route_points[1][0],
@@ -68,6 +70,7 @@ def test_booking_only_allows_full_ride_without_saved_geometry(client, app):
         f"/rides/{ride_id}/book",
         data={
             "seats_booked": 1,
+            "payment_method": "cash",
             "pickup_lat": pickup[0],
             "pickup_lng": pickup[1],
             "dropoff_lat": subroute_dropoff[0],
@@ -84,6 +87,7 @@ def test_booking_only_allows_full_ride_without_saved_geometry(client, app):
         f"/rides/{ride_id}/book",
         data={
             "seats_booked": 1,
+            "payment_method": "cash",
             "pickup_lat": pickup[0],
             "pickup_lng": pickup[1],
             "dropoff_lat": dropoff[0],
@@ -102,29 +106,57 @@ def test_booking_prevents_overbooking_duplicate_and_self_booking(client, app):
         ride = create_ride(driver, total_seats=2)
         ride_id = ride.id
 
-    # Driver cannot book own ride
-    login_as(client, "driver@example.com")
-    res = client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1}, follow_redirects=True)
+    # Driver in Passenger Mode still cannot book their own ride
+    login_as(client, "driver@example.com", mode="passenger")
+    res = client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1, "payment_method": "cash"}, follow_redirects=True)
     assert b"Drivers cannot book seats on their own ride" in res.data
 
     # Passenger 1 books 2 seats
     login_as(client, "pax1@example.com")
-    res = client.post(f"/rides/{ride_id}/book", data={"seats_booked": 2}, follow_redirects=True)
+    res = client.post(f"/rides/{ride_id}/book", data={"seats_booked": 2, "payment_method": "cash"}, follow_redirects=True)
     assert b"Booking confirmed" in res.data
 
     # Duplicate booking by Passenger 1 rejected
-    res = client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1}, follow_redirects=True)
+    res = client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1, "payment_method": "cash"}, follow_redirects=True)
     assert b"already have a confirmed booking" in res.data
 
     # Passenger 2 cannot overbook remaining 0 seats
     login_as(client, "pax2@example.com")
-    res = client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1}, follow_redirects=True)
+    res = client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1, "payment_method": "cash"}, follow_redirects=True)
     assert b"Not enough available seats" in res.data
 
     with app.app_context():
         ride = db.session.get(Ride, ride_id)
         assert ride.available_seats == 0
         assert Booking.query.filter_by(ride_id=ride_id, status="confirmed").count() == 1
+
+
+def test_past_scheduled_ride_cannot_be_booked(client, app):
+    from datetime import date, timedelta
+
+    with app.app_context():
+        driver = create_user("past-ride-driver@example.com", "Driver", role="driver")
+        create_user("past-ride-passenger@example.com", "Passenger", role="passenger")
+        ride = create_ride(driver, total_seats=2)
+        ride.travel_date = date.today() - timedelta(days=1)
+        ride_id = ride.id
+        db.session.commit()
+
+    login_as(client, "past-ride-passenger@example.com")
+    details = client.get(f"/rides/{ride_id}")
+    assert b"already departed and is no longer available" in details.data
+    assert b"Book This Ride" not in details.data
+
+    response = client.post(
+        f"/rides/{ride_id}/book",
+        data={"seats_booked": 1, "payment_method": "cash"},
+        follow_redirects=True,
+    )
+    assert b"already departed and is no longer available for booking" in response.data
+    with app.app_context():
+        assert Booking.query.filter_by(ride_id=ride_id).count() == 0
+        assert Payment.query.count() == 0
+        assert db.session.get(Ride, ride_id).available_seats == 2
 
 
 def test_booking_saves_selected_payment_method_and_rejects_invalid_method(client, app):
@@ -142,6 +174,13 @@ def test_booking_saves_selected_payment_method_and_rejects_invalid_method(client
     )
     assert b"Choose cash or UPI" in invalid.data
 
+    missing = client.post(
+        f"/rides/{ride_id}/book",
+        data={"seats_booked": 1},
+        follow_redirects=True,
+    )
+    assert b"Choose cash or UPI" in missing.data
+
     with app.app_context():
         assert Booking.query.filter_by(ride_id=ride_id).count() == 0
         assert db.session.get(Ride, ride_id).available_seats == 2
@@ -152,10 +191,15 @@ def test_booking_saves_selected_payment_method_and_rejects_invalid_method(client
         follow_redirects=True,
     )
     assert b"UPI" in booked.data
+    bookings_page = client.get("/my-rides")
+    payment_history = client.get("/payment-history", follow_redirects=True)
+    assert b"UPI payment" in bookings_page.data
+    assert b"UPI" in payment_history.data
 
     with app.app_context():
         booking = Booking.query.filter_by(ride_id=ride_id).one()
         assert booking.payment_method == "upi"
+        assert booking.payment.payment_status == "pending"
 
 
 def test_passenger_cancellation_releases_seats_and_logs_history(client, app):
@@ -166,7 +210,7 @@ def test_passenger_cancellation_releases_seats_and_logs_history(client, app):
         ride_id = ride.id
 
     login_as(client, "pax@example.com")
-    client.post(f"/rides/{ride_id}/book", data={"seats_booked": 2}, follow_redirects=True)
+    client.post(f"/rides/{ride_id}/book", data={"seats_booked": 2, "payment_method": "cash"}, follow_redirects=True)
 
     with app.app_context():
         booking = Booking.query.filter_by(ride_id=ride_id).first()
@@ -186,10 +230,127 @@ def test_passenger_cancellation_releases_seats_and_logs_history(client, app):
         cancellation = Cancellation.query.filter_by(booking_id=booking_id).first()
         assert ride.available_seats == 3
         assert booking.status == "cancelled"
+        assert booking.payment.payment_status == "cancelled"
         assert cancellation is not None
         assert cancellation.seats_released == 2
         assert cancellation.cancelled_by_role == "passenger"
         assert Notification.query.filter_by(user_id=ride.driver_id).count() >= 2
+
+
+def test_ajax_cancellation_returns_status_and_alternative_link(client, app):
+    with app.app_context():
+        driver = create_user("ajax-cancel-driver@example.com", "Driver", role="driver")
+        create_user("ajax-cancel-passenger@example.com", "Passenger", role="passenger")
+        ride = create_ride(driver, total_seats=2)
+        ride_id = ride.id
+
+    login_as(client, "ajax-cancel-passenger@example.com")
+    client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1, "payment_method": "cash"})
+    with app.app_context():
+        booking_id = Booking.query.filter_by(ride_id=ride_id).one().id
+
+    response = client.post(
+        f"/bookings/{booking_id}/cancel",
+        data={"reason": "Plans changed"},
+        headers={"Accept": "application/json"},
+    )
+    assert response.status_code == 200
+    result = response.get_json()
+    assert result["status"] == "cancelled"
+    assert "seat is available again" in result["message"]
+    assert result["alternative_url"].startswith("/alternatives/")
+    with app.app_context():
+        assert db.session.get(Booking, booking_id).status == "cancelled"
+
+
+def test_passenger_dashboard_and_booking_history_show_cancellation_details(client, app):
+    with app.app_context():
+        driver = create_user("visible-cancel-driver@example.com", "Visible Driver", role="driver")
+        create_user("visible-cancel-passenger@example.com", "Passenger", role="passenger")
+        ride = create_ride(driver, total_seats=2)
+        ride_id = ride.id
+
+    login_as(client, "visible-cancel-passenger@example.com")
+    client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1, "payment_method": "cash"})
+
+    dashboard = client.get("/dashboard")
+    assert b"Cancel Booking" in dashboard.data
+    assert b"Visible Driver" in dashboard.data
+    assert b"Payment:" in dashboard.data
+
+    history = client.get("/my-rides")
+    assert b"Cancel Booking" in history.data
+    assert b"Pickup:" in history.data
+    assert b"Destination:" in history.data
+    assert b"Payment status:" in history.data
+    assert b"bookingCancellationModal" in history.data
+
+
+def test_passenger_cancellation_cannot_be_repeated(client, app):
+    with app.app_context():
+        driver = create_user("duplicate-cancel-driver@example.com", "Driver", role="driver")
+        create_user("duplicate-cancel-passenger@example.com", "Passenger", role="passenger")
+        ride = create_ride(driver, total_seats=3)
+        ride_id = ride.id
+
+    login_as(client, "duplicate-cancel-passenger@example.com")
+    client.post(f"/rides/{ride_id}/book", data={"seats_booked": 2, "payment_method": "cash"})
+    with app.app_context():
+        booking_id = Booking.query.filter_by(ride_id=ride_id).one().id
+
+    first = client.post(f"/bookings/{booking_id}/cancel")
+    assert first.status_code == 302
+    second = client.post(f"/bookings/{booking_id}/cancel", follow_redirects=True)
+    assert b"Only confirmed bookings can be cancelled" in second.data
+
+    with app.app_context():
+        assert db.session.get(Ride, ride_id).available_seats == 3
+        assert Cancellation.query.filter_by(booking_id=booking_id).count() == 1
+
+
+def test_completed_or_past_ride_bookings_cannot_be_cancelled(client, app):
+    with app.app_context():
+        driver = create_user("completed-cancel-driver@example.com", "Driver", role="driver")
+        create_user("completed-cancel-passenger@example.com", "Passenger", role="passenger")
+        ride = create_ride(driver, total_seats=2)
+        ride_id = ride.id
+
+    login_as(client, "completed-cancel-passenger@example.com")
+    client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1, "payment_method": "cash"})
+    with app.app_context():
+        booking = Booking.query.filter_by(ride_id=ride_id).one()
+        booking_id = booking.id
+        booking.ride.status = "completed"
+        booking.ride.status = "completed"
+        db.session.commit()
+
+    response = client.post(f"/bookings/{booking_id}/cancel", follow_redirects=True)
+    assert b"scheduled rides" in response.data
+    with app.app_context():
+        assert Cancellation.query.filter_by(booking_id=booking_id).count() == 0
+
+
+def test_past_scheduled_ride_booking_is_not_cancellable(client, app):
+    from datetime import date, timedelta
+
+    with app.app_context():
+        driver = create_user("past-cancel-driver@example.com", "Driver", role="driver")
+        passenger = create_user("past-cancel-passenger@example.com", "Passenger", role="passenger")
+        ride = create_ride(driver, total_seats=2)
+        ride_id = ride.id
+
+    login_as(client, "past-cancel-passenger@example.com")
+    client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1, "payment_method": "cash"})
+    with app.app_context():
+        booking = Booking.query.filter_by(ride_id=ride_id).one()
+        booking_id = booking.id
+        booking.ride.travel_date = date.today() - timedelta(days=1)
+        db.session.commit()
+
+    response = client.post(f"/bookings/{booking_id}/cancel", follow_redirects=True)
+    assert b"no longer eligible for cancellation" in response.data
+    with app.app_context():
+        assert db.session.get(Booking, booking_id).status == "confirmed"
 
 
 def test_passenger_cannot_cancel_another_passengers_booking(client, app):
@@ -202,7 +363,7 @@ def test_passenger_cannot_cancel_another_passengers_booking(client, app):
         ride_id = ride.id
 
     login_as(client, "private-booking-passenger@example.com")
-    client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1})
+    client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1, "payment_method": "cash"})
     with app.app_context():
         booking = Booking.query.filter_by(passenger_id=passenger_id, ride_id=ride_id).one()
         booking_id = booking.id
@@ -223,15 +384,17 @@ def test_driver_cancellation_notifies_passengers(client, app):
         pax_id = pax.id
 
     login_as(client, "pax@example.com")
-    client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1}, follow_redirects=True)
+    client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1, "payment_method": "cash"}, follow_redirects=True)
 
-    login_as(client, "driver@example.com")
+    login_as(client, "driver@example.com", mode="driver")
     res = client.post(f"/rides/{ride_id}/cancel", data={"reason": "Car trouble"}, follow_redirects=True)
     assert res.status_code == 200
 
     with app.app_context():
         ride = db.session.get(Ride, ride_id)
         assert ride.status == "cancelled"
+        booking = Booking.query.filter_by(ride_id=ride_id).one()
+        assert booking.payment.payment_status == "cancelled"
         notif = Notification.query.filter_by(
             user_id=pax_id, notification_type="ride_cancelled"
         ).first()
@@ -246,7 +409,7 @@ def test_cash_payment_is_pending_until_driver_confirms(client, app):
         ride = create_ride(driver, total_seats=2)
         ride_id = ride.id
 
-    login_as(client, "cash-pax@example.com")
+    login_as(client, "cash-pax@example.com", mode="passenger")
     client.post(
         f"/rides/{ride_id}/book",
         data={"seats_booked": 1, "payment_method": "cash"},
@@ -259,13 +422,13 @@ def test_cash_payment_is_pending_until_driver_confirms(client, app):
         assert payment.payment_method == "cash"
         assert payment.payment_status == "pending"
 
-    login_as(client, "cash-pax@example.com")
+    login_as(client, "cash-pax@example.com", mode="driver")
     unauthorized = client.post(
         f"/payments/{booking_id}/cash-confirm", follow_redirects=True
     )
     assert b"Only the ride driver" in unauthorized.data
 
-    login_as(client, "cash-driver@example.com")
+    login_as(client, "cash-driver@example.com", mode="driver")
     confirmed = client.post(
         f"/payments/{booking_id}/cash-confirm", follow_redirects=True
     )
@@ -329,3 +492,56 @@ def test_upi_signature_verification_marks_payment_paid(client, app):
         payment = Payment.query.one()
         assert payment.payment_status == "paid"
         assert payment.transaction_id == payment_id
+
+
+def test_cancelled_upi_booking_cannot_be_marked_paid(client, app):
+    app.config["RAZORPAY_KEY_SECRET"] = "test-secret"
+    with app.app_context():
+        driver = create_user(
+            "cancelled-upi-driver@example.com", "Driver", role="driver"
+        )
+        create_user(
+            "cancelled-upi-passenger@example.com", "Passenger", role="passenger"
+        )
+        ride = create_ride(driver, total_seats=2)
+        ride_id = ride.id
+
+    login_as(client, "cancelled-upi-passenger@example.com")
+    client.post(
+        f"/rides/{ride_id}/book",
+        data={"seats_booked": 1, "payment_method": "upi"},
+    )
+    with app.app_context():
+        booking = Booking.query.filter_by(ride_id=ride_id).one()
+        booking_id = booking.id
+        booking.payment.gateway_order_id = "order_cancelled"
+        db.session.commit()
+
+    cancellation = client.post(f"/bookings/{booking_id}/cancel")
+    assert cancellation.status_code == 302
+
+    payment_id = "pay_after_cancellation"
+    signed_data = f"order_cancelled|{payment_id}".encode("utf-8")
+    signature = hmac.new(
+        b"test-secret", signed_data, hashlib.sha256
+    ).hexdigest()
+    order = client.post(f"/payments/{booking_id}/upi/order")
+    assert order.status_code == 400
+    assert "no longer active" in order.get_json()["error"]
+
+    verification = client.post(
+        f"/payments/{booking_id}/upi/verify",
+        json={
+            "razorpay_order_id": "order_cancelled",
+            "razorpay_payment_id": payment_id,
+            "razorpay_signature": signature,
+        },
+    )
+    assert verification.status_code == 400
+    assert "no longer active" in verification.get_json()["error"]
+
+    with app.app_context():
+        booking = db.session.get(Booking, booking_id)
+        assert booking.status == "cancelled"
+        assert booking.payment.payment_status == "cancelled"
+        assert booking.payment.transaction_id is None

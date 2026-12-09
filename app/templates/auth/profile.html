@@ -14,31 +14,47 @@
                 </div>
                 <div class="mb-3">
                     <label for="full_name" class="form-label">Full Name</label>
-                    <input type="text" class="form-control" id="full_name" name="full_name" value="{{ current_user.full_name }}" required>
+                    <input type="text" class="form-control" id="full_name" name="full_name" value="{{ current_user.full_name }}" placeholder="Enter your full name" required>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label">Account role</label>
-                    <input class="form-control" value="{{ current_user.role|title }}" disabled>
-                    <div class="form-text">For your security, account roles cannot be changed here.</div>
+                    <label class="form-label">Account capabilities</label>
+                    <input class="form-control" value="{{ 'Administrator' if current_user.is_admin_account else 'Passenger and Driver' }}" disabled>
+                    <div class="form-text">{% if current_user.is_admin_account %}Administrator permissions are separate from passenger and driver modes.{% else %}Your account supports both modes. Use Switch Mode to change your dashboard.{% endif %}</div>
                 </div>
                 <div class="mb-3">
                     <label for="phone_number" class="form-label">Phone Number (Private)</label>
-                    <input type="tel" class="form-control" id="phone_number" name="phone_number" value="{{ current_user.phone_number or '' }}">
+                    <input type="tel" class="form-control" id="phone_number" name="phone_number" value="{{ current_user.phone_number or '' }}" placeholder="Enter your contact number">
                 </div>
                 {% if current_user.can_drive() %}
                 <h2 class="h6 fw-bold mt-4" id="vehicle-details">Vehicle details</h2>
+                <div class="alert {% if current_user.driver_verified %}alert-success{% elif current_user.driver_verification_requested %}alert-info{% else %}alert-warning{% endif %} py-2">
+                    {% if current_user.driver_verified %}
+                    Driver profile verified. You can offer rides in Driver Mode.
+                    {% elif current_user.driver_verification_requested %}
+                    Verification request submitted. Ride publishing will be enabled after administrator approval.
+                    {% else %}
+                    Driver verification is required before you can offer rides.
+                    {% endif %}
+                </div>
                 <div class="row g-3 mb-4">
                     <div class="col-md-6">
                         <label for="vehicle_make_model" class="form-label">Vehicle Make & Model</label>
-                        <input type="text" class="form-control" id="vehicle_make_model" name="vehicle_make_model" value="{{ current_user.vehicle_make_model or '' }}">
+                        <input type="text" class="form-control" id="vehicle_make_model" name="vehicle_make_model" maxlength="100" value="{{ current_user.vehicle_make_model or '' }}" placeholder="Enter your vehicle make and model">
                     </div>
-                    {% endif %}
                     <div class="col-md-6">
                         <label for="vehicle_plate" class="form-label">Vehicle Plate</label>
-                        <input type="text" class="form-control" id="vehicle_plate" name="vehicle_plate" value="{{ current_user.vehicle_plate or '' }}">
+                        <input type="text" class="form-control" id="vehicle_plate" name="vehicle_plate" maxlength="30" value="{{ current_user.vehicle_plate or '' }}" placeholder="Enter your vehicle registration">
                     </div>
                 </div>
-                <button type="submit" class="btn btn-success w-100 fw-semibold">Save Changes</button>
+                {% endif %}
+                <div class="d-grid gap-2">
+                    <button type="submit" name="action" value="save_profile" class="btn btn-success w-100 fw-semibold">Save Changes</button>
+                    {% if current_user.can_drive() and not current_user.driver_verified %}
+                    <button type="submit" name="action" value="request_driver_verification" class="btn btn-outline-success w-100 fw-semibold">
+                        Request Driver Verification
+                    </button>
+                    {% endif %}
+                </div>
             </form>
         </div>
     </div>

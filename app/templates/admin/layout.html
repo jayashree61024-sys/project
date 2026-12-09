@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container-fluid px-0">
+    <div class="row g-4">
+        <aside class="col-12 col-lg-2">
+            {% include "admin/_sidebar.html" %}
+        </aside>
+        <section class="col-12 col-lg-10">
+            {% block admin_content %}{% endblock %}
+        </section>
+    </div>
+</div>
+{% endblock %}

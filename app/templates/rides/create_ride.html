@@ -20,12 +20,12 @@
 
                 <div class="mb-3">
                     <label for="source_name" class="form-label fw-semibold">Pickup Location *</label>
-                    <input type="text" class="form-control" id="source_name" name="source_name" placeholder="Search a pickup area, street, or landmark" required autocomplete="off">
+                    <input type="text" class="form-control" id="source_name" name="source_name" placeholder="Enter your starting location" required autocomplete="off">
                 </div>
 
                 <div class="mb-3">
                     <label for="destination_name" class="form-label fw-semibold">Drop-off Location *</label>
-                    <input type="text" class="form-control" id="destination_name" name="destination_name" placeholder="Search a destination area, street, or landmark" required autocomplete="off">
+                    <input type="text" class="form-control" id="destination_name" name="destination_name" placeholder="Enter your destination" required autocomplete="off">
                 </div>
 
                 <div id="route-summary" class="alert alert-success py-2 small d-none"></div>
@@ -33,39 +33,39 @@
                 <div class="row g-3 mb-3">
                     <div class="col-md-6">
                         <label for="travel_date" class="form-label fw-semibold">Travel Date *</label>
-                        <input type="date" class="form-control" id="travel_date" name="travel_date" min="{{ today }}" required>
+                        <input type="date" class="form-control" id="travel_date" name="travel_date" min="{{ today }}" placeholder="Select your travel date" required>
                     </div>
                     <div class="col-md-6">
                         <label for="departure_time" class="form-label fw-semibold">Departure Time *</label>
-                        <input type="time" class="form-control" id="departure_time" name="departure_time" required>
+                        <input type="time" class="form-control" id="departure_time" name="departure_time" placeholder="Choose your departure time" required>
                     </div>
                 </div>
 
                 <div class="row g-3 mb-3">
                     <div class="col-md-6">
                         <label for="total_seats" class="form-label fw-semibold">Available Seats *</label>
-                        <input type="number" class="form-control" id="total_seats" name="total_seats" min="1" max="8" value="3" required>
+                        <input type="number" class="form-control" id="total_seats" name="total_seats" min="1" max="8" value="3" placeholder="Enter the number of seats available" required>
                     </div>
                     <div class="col-md-6">
                         <label for="price_per_seat" class="form-label fw-semibold">Price per Seat ($) *</label>
-                        <input type="number" class="form-control" id="price_per_seat" name="price_per_seat" min="0" step="0.50" value="10.00" required>
+                        <input type="number" class="form-control" id="price_per_seat" name="price_per_seat" min="0" step="0.50" value="10.00" placeholder="Enter the amount per passenger" required>
                     </div>
                 </div>
 
                 <div class="row g-3 mb-3">
                     <div class="col-md-6">
                         <label for="distance_km" class="form-label fw-semibold">Route Distance (km) *</label>
-                        <input type="number" class="form-control" id="distance_km" name="distance_km" min="0.1" step="0.01" placeholder="Approximate distance" required>
+                        <input type="number" class="form-control" id="distance_km" name="distance_km" min="0.1" step="0.01" placeholder="Enter the route distance in kilometres" required>
                     </div>
                     <div class="col-md-6">
                         <label for="duration_minutes" class="form-label fw-semibold">Est. Duration (min) *</label>
-                        <input type="number" class="form-control" id="duration_minutes" name="duration_minutes" min="1" placeholder="Approximate duration" required>
+                        <input type="number" class="form-control" id="duration_minutes" name="duration_minutes" min="1" placeholder="Enter the estimated journey time in minutes" required>
                     </div>
                 </div>
 
                 <div class="mb-3">
                     <label for="notes" class="form-label fw-semibold">Ride Notes (optional)</label>
-                    <textarea class="form-control" id="notes" name="notes" rows="2" maxlength="500" placeholder="Luggage space, pickup landmark, etc."></textarea>
+                    <textarea class="form-control" id="notes" name="notes" rows="2" maxlength="500" placeholder="Share any important travel or pickup information"></textarea>
                 </div>
 
                 <button type="submit" class="btn btn-success w-100 fw-semibold">Publish Ride</button>

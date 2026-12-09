@@ -18,18 +18,18 @@ def test_environmental_calculations_completed_only_no_double_count(client, app):
 
     # Book both passengers on ride 1, and pax1 on ride 2 (which will be cancelled)
     login_as(client, "pax1@example.com")
-    client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1})
-    client.post(f"/rides/{cancelled_ride_id}/book", data={"seats_booked": 1})
+    client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1, "payment_method": "cash"})
+    client.post(f"/rides/{cancelled_ride_id}/book", data={"seats_booked": 1, "payment_method": "cash"})
 
     login_as(client, "pax2@example.com")
-    client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1})
+    client.post(f"/rides/{ride_id}/book", data={"seats_booked": 1, "payment_method": "cash"})
 
     # Scheduled rides must NOT generate environmental stats
     with app.app_context():
         assert EnvironmentalStat.query.count() == 0
 
     # Cancel ride 2 & complete ride 1
-    login_as(client, "driver@example.com")
+    login_as(client, "driver@example.com", mode="driver")
     client.post(f"/rides/{cancelled_ride_id}/cancel", data={"reason": "No go"})
     client.post(f"/rides/{ride_id}/start")
     res = client.post(f"/rides/{ride_id}/complete", follow_redirects=True)

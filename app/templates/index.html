@@ -1,128 +1,157 @@
 {% extends "base.html" %}
-{% block title %}RideLink — Find & Share Rides{% endblock %}
+{% block title %}RideLink — Share the road, lighten the footprint{% endblock %}
 {% block content %}
-<section class="hero-banner p-4 p-md-5 mb-4 shadow-sm">
-    <div class="row align-items-center g-4">
-        <div class="col-lg-6">
-            <h1 class="display-6 fw-bold mb-3">Share Rides Safely, Save Fuel & Track Your Impact</h1>
-            <p class="lead mb-4 opacity-90">
-                Connect with verified drivers and passengers using privacy-protected in-app messaging,
-                smart cancellation rebooking, OpenStreetMap route planning, and live ride tracking.
-            </p>
-            <div class="d-flex flex-wrap gap-2">
-                <a href="{{ url_for('rides.search') }}" class="btn btn-light text-success fw-semibold">
-                    <i class="bi bi-search me-1"></i>Browse Rides
-                </a>
-                {% if current_user.is_authenticated %}
-                <a href="{{ url_for('rides.create_ride') }}" class="btn btn-outline-light fw-semibold">
-                    <i class="bi bi-plus-circle me-1"></i>Offer a Ride
-                </a>
-                {% else %}
-                <a href="{{ url_for('auth.register') }}" class="btn btn-outline-light fw-semibold">
-                    Get Started
-                </a>
-                {% endif %}
-            </div>
-        </div>
-        <div class="col-lg-6">
-            <div class="card text-dark shadow border-0">
-                <div class="card-body p-4">
-                    <h2 class="h5 fw-bold mb-3">Quick Ride Search</h2>
-                    <form action="{{ url_for('rides.search') }}" method="get">
-                        <div class="mb-3">
-                            <label class="form-label small fw-semibold">Pickup Location</label>
-                            <input type="text" class="form-control" id="search-source" name="source" placeholder="Enter city or pickup point">
-                            <input type="hidden" id="search-source-lat" name="source_lat">
-                            <input type="hidden" id="search-source-lng" name="source_lng">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label small fw-semibold">Drop-off Location</label>
-                            <input type="text" class="form-control" id="search-dest" name="destination" placeholder="Enter destination">
-                            <input type="hidden" id="search-dest-lat" name="dest_lat">
-                            <input type="hidden" id="search-dest-lng" name="dest_lng">
-                        </div>
-                        <div class="row g-2 mb-3">
-                            <div class="col-7">
-                                <label class="form-label small fw-semibold">Date</label>
-                                <input type="date" class="form-control" name="travel_date">
-                            </div>
-                            <div class="col-5">
-                                <label class="form-label small fw-semibold">Seats</label>
-                                <input type="number" class="form-control" name="seats" min="1" max="8" value="1">
-                            </div>
-                        </div>
-                        <button type="submit" class="btn btn-success w-100 fw-semibold">Search Available Rides</button>
+{% set find_ride_url = url_for('rides.search') if current_user.is_authenticated else url_for('auth.login', next=url_for('rides.dashboard')) %}
+{% set offer_ride_url = url_for('rides.create_ride') if current_user.is_authenticated and current_user.driver_verified else url_for('auth.login', next=url_for('auth.profile', _anchor='vehicle-details')) %}
+
+<section class="landing-hero" id="home">
+    <div class="container">
+        <div class="row align-items-center g-5">
+            <div class="col-lg-7">
+                <span class="landing-eyebrow"><i class="bi bi-leaf-fill me-2"></i>Better journeys, shared</span>
+                <h1 class="display-3 fw-bold mt-3 mb-4">Share Your Journey, Save More, Travel Greener.</h1>
+                <p class="lead mb-4">Connect with fellow travellers, share rides, reduce travel costs and contribute towards a cleaner environment.</p>
+                <div class="d-flex flex-wrap gap-3">
+                    {% if current_user.is_admin_account %}
+                    <a class="btn btn-light btn-lg text-success fw-semibold px-4" href="{{ url_for('admin.dashboard') }}">
+                        <i class="bi bi-speedometer2 me-2"></i>Admin Dashboard
+                    </a>
+                    {% elif not current_user.is_authenticated %}
+                    <a class="btn btn-light btn-lg text-success fw-semibold px-4" href="{{ find_ride_url }}">
+                        <i class="bi bi-search me-2"></i>Find Your Ride
+                    </a>
+                    <a class="btn btn-outline-light btn-lg fw-semibold px-4" href="{{ offer_ride_url }}">
+                        <i class="bi bi-plus-circle me-2"></i>Offer a Ride
+                    </a>
+                    {% else %}
+                    {% if operating_mode == 'passenger' %}
+                    <a class="btn btn-light btn-lg text-success fw-semibold px-4" href="{{ find_ride_url }}">
+                        <i class="bi bi-search me-2"></i>Find Your Ride
+                    </a>
+                    <form method="post" action="{{ url_for('auth.switch_mode') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="mode" value="driver">
+                        <button class="btn btn-outline-light btn-lg fw-semibold px-4" type="submit">Switch to Driver Mode</button>
                     </form>
+                    {% elif current_user.driver_verified %}
+                    <a class="btn btn-outline-light btn-lg fw-semibold px-4" href="{{ offer_ride_url }}">
+                        <i class="bi bi-plus-circle me-2"></i>Offer a Ride
+                    </a>
+                    <form method="post" action="{{ url_for('auth.switch_mode') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="mode" value="passenger">
+                        <button class="btn btn-light btn-lg text-success fw-semibold px-4" type="submit">Switch to Passenger Mode</button>
+                    </form>
+                    {% else %}
+                    <a class="btn btn-light btn-lg text-success fw-semibold px-4" href="{{ url_for('auth.profile', _anchor='vehicle-details') }}">
+                        <i class="bi bi-shield-check me-2"></i>Complete Driver Verification
+                    </a>
+                    <form method="post" action="{{ url_for('auth.switch_mode') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="mode" value="passenger">
+                        <button class="btn btn-outline-light btn-lg fw-semibold px-4" type="submit">Switch to Passenger Mode</button>
+                    </form>
+                    {% endif %}
+                    {% endif %}
+                </div>
+                <div class="landing-proof mt-4">
+                    <span><i class="bi bi-shield-check me-2"></i>Secure accounts</span>
+                    <span><i class="bi bi-geo-alt me-2"></i>Route-aware matching</span>
+                    <span><i class="bi bi-globe-americas me-2"></i>Lower-impact travel</span>
+                </div>
+            </div>
+            <div class="col-lg-5">
+                <div class="landing-hero-card">
+                    <div class="landing-route-icon"><i class="bi bi-car-front-fill"></i></div>
+                    <p class="text-uppercase small fw-semibold mb-2">A smarter way to get there</p>
+                    <h2 class="h3 fw-bold mb-3">Good trips are better together.</h2>
+                    <p class="mb-0 opacity-90">Find shared routes, coordinate with your fellow travellers, and make each seat count.</p>
+                    <div class="landing-route-line" aria-hidden="true"><span></span><i class="bi bi-geo-alt-fill"></i></div>
                 </div>
             </div>
         </div>
     </div>
 </section>
 
-<div class="row g-3 mb-4">
-    <div class="col-md-3 col-sm-6">
-        <div class="card stat-card h-100 p-3">
-            <div class="text-success fs-3 mb-2"><i class="bi bi-shield-lock"></i></div>
-            <h3 class="h6 fw-bold">Private In-App Chat</h3>
-            <p class="small text-muted mb-0">Message drivers and passengers per booking without ever sharing personal phone numbers.</p>
+<section class="landing-section container" id="about">
+    <div class="row align-items-center g-4">
+        <div class="col-lg-5">
+            <p class="section-kicker">About RideLink</p>
+            <h2 class="display-6 fw-bold">A little more connection. A little less congestion.</h2>
+        </div>
+        <div class="col-lg-7">
+            <p class="fs-5 text-secondary mb-0">RideLink brings drivers and passengers travelling in the same direction together. Share the cost of a trip, make better use of available seats, and help reduce the number of single-occupancy journeys on the road.</p>
         </div>
     </div>
-    <div class="col-md-3 col-sm-6">
-        <div class="card stat-card h-100 p-3">
-            <div class="text-success fs-3 mb-2"><i class="bi bi-arrow-repeat"></i></div>
-            <h3 class="h6 fw-bold">Smart Re-Allocation</h3>
-            <p class="small text-muted mb-0">Instant seat release and ranked alternative ride suggestions on cancellation.</p>
-        </div>
-    </div>
-    <div class="col-md-3 col-sm-6">
-        <div class="card stat-card h-100 p-3">
-            <div class="text-success fs-3 mb-2"><i class="bi bi-bar-chart-line"></i></div>
-            <h3 class="h6 fw-bold">Eco Impact Dashboard</h3>
-            <p class="small text-muted mb-0">Track estimated fuel saved and CO&#8322; reduced across completed shared rides.</p>
-        </div>
-    </div>
-    <div class="col-md-3 col-sm-6">
-        <div class="card stat-card h-100 p-3">
-            <div class="text-success fs-3 mb-2"><i class="bi bi-geo-alt"></i></div>
-            <h3 class="h6 fw-bold">Maps & Live Tracking</h3>
-            <p class="small text-muted mb-0">OpenStreetMap route calculation and consent-based live driver location sharing.</p>
-        </div>
-    </div>
-</div>
+</section>
 
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h2 class="h4 fw-bold mb-0">Upcoming Shared Rides</h2>
-    <a href="{{ url_for('rides.search') }}" class="btn btn-sm btn-outline-success">View All</a>
-</div>
-
-{% if upcoming_rides %}
-<div class="row g-3">
-    {% for ride in upcoming_rides %}
-    <div class="col-md-6 col-lg-4">
-        <div class="card stat-card h-100">
-            <div class="card-body d-flex flex-column">
-                <div class="d-flex justify-content-between align-items-start mb-2">
-                    <span class="badge bg-success-subtle text-success">{{ ride.travel_date }} &bull; {{ ride.departure_time.strftime('%H:%M') }}</span>
-                    <span class="fw-bold text-success">${{ "%.2f"|format(ride.price_per_seat) }}/seat</span>
-                </div>
-                <h3 class="h6 fw-bold mb-1">{{ ride.source_name }}</h3>
-                <div class="text-muted small mb-1"><i class="bi bi-arrow-down"></i></div>
-                <h3 class="h6 fw-bold mb-3">{{ ride.destination_name }}</h3>
-                <div class="small text-muted mb-3 mt-auto">
-                    <div><i class="bi bi-person me-1"></i>Driver: {{ ride.driver.full_name }}</div>
-                    <div><i class="bi bi-signpost-2 me-1"></i>{{ "%.1f"|format(ride.distance_km) }} km &bull; ~{{ ride.duration_minutes }} min</div>
-                    <div><i class="bi bi-people me-1"></i>{{ ride.available_seats }} of {{ ride.total_seats }} seat(s) left</div>
-                </div>
-                <a href="{{ url_for('rides.ride_detail', ride_id=ride.id) }}" class="btn btn-outline-success btn-sm w-100">View Details & Book</a>
+<section class="landing-section landing-section-soft" id="how-it-works">
+    <div class="container">
+        <div class="text-center mx-auto landing-section-heading">
+            <p class="section-kicker">How it works</p>
+            <h2 class="display-6 fw-bold">Three steps to a shared ride</h2>
+            <p class="text-secondary">Plan your route and let RideLink help make the journey easier.</p>
+        </div>
+        <div class="row g-4 mt-2">
+            <div class="col-md-4">
+                <article class="landing-info-card h-100">
+                    <span class="landing-step">01</span>
+                    <i class="bi bi-person-plus landing-card-icon"></i>
+                    <h3 class="h5 fw-bold">Create your account</h3>
+                    <p class="text-secondary mb-0">Create one account to find rides and share journeys as a driver.</p>
+                </article>
+            </div>
+            <div class="col-md-4">
+                <article class="landing-info-card h-100">
+                    <span class="landing-step">02</span>
+                    <i class="bi bi-signpost-2 landing-card-icon"></i>
+                    <h3 class="h5 fw-bold">Find or offer a route</h3>
+                    <p class="text-secondary mb-0">Use route-aware search to discover a ride or publish your upcoming trip.</p>
+                </article>
+            </div>
+            <div class="col-md-4">
+                <article class="landing-info-card h-100">
+                    <span class="landing-step">03</span>
+                    <i class="bi bi-chat-dots landing-card-icon"></i>
+                    <h3 class="h5 fw-bold">Travel together</h3>
+                    <p class="text-secondary mb-0">Coordinate through private in-app messaging and keep track of your booking.</p>
+                </article>
             </div>
         </div>
     </div>
-    {% endfor %}
-</div>
-{% else %}
-<div class="card stat-card p-4 text-center text-muted">
-    No upcoming scheduled rides yet. Be the first to <a href="{{ url_for('rides.create_ride') }}">offer a ride</a>!
-</div>
-{% endif %}
-{% endblock %}
+</section>
 
+<section class="landing-section container" id="features">
+    <div class="text-center mx-auto landing-section-heading">
+        <p class="section-kicker">Made for shared journeys</p>
+        <h2 class="display-6 fw-bold">Practical tools for every trip</h2>
+    </div>
+    <div class="row g-3 mt-3">
+        <div class="col-sm-6 col-lg-3"><article class="landing-feature"><i class="bi bi-map"></i><h3 class="h6 fw-bold">Route matching</h3><p class="small text-secondary mb-0">Discover rides that overlap your pickup and destination.</p></article></div>
+        <div class="col-sm-6 col-lg-3"><article class="landing-feature"><i class="bi bi-chat-square-text"></i><h3 class="h6 fw-bold">Private messaging</h3><p class="small text-secondary mb-0">Coordinate with your driver or passenger in the app.</p></article></div>
+        <div class="col-sm-6 col-lg-3"><article class="landing-feature"><i class="bi bi-broadcast"></i><h3 class="h6 fw-bold">Live trip updates</h3><p class="small text-secondary mb-0">Follow eligible active rides when location sharing is enabled.</p></article></div>
+        <div class="col-sm-6 col-lg-3"><article class="landing-feature"><i class="bi bi-arrow-repeat"></i><h3 class="h6 fw-bold">Booking support</h3><p class="small text-secondary mb-0">Manage bookings and review alternative rides when plans change.</p></article></div>
+    </div>
+</section>
+
+<section class="landing-impact" id="environment">
+    <div class="container">
+        <div class="row align-items-center g-4">
+            <div class="col-lg-2 text-center"><i class="bi bi-globe-americas landing-impact-icon"></i></div>
+            <div class="col-lg-7">
+                <p class="section-kicker text-white-50">Environmental benefits</p>
+                <h2 class="h2 fw-bold">Make room for a lighter footprint.</h2>
+                <p class="mb-0 opacity-75">Sharing a ride can mean fewer cars making the same journey. RideLink tracks estimated fuel savings and emissions reductions from completed shared trips.</p>
+            </div>
+            <div class="col-lg-3 text-lg-end"><a href="{{ url_for('auth.register') }}" class="btn btn-light text-success fw-semibold">Start sharing</a></div>
+        </div>
+    </div>
+</section>
+
+<section class="landing-section container text-center" id="contact">
+    <p class="section-kicker">Contact</p>
+    <h2 class="display-6 fw-bold">Ready for your next shared journey?</h2>
+    <p class="text-secondary mx-auto mb-4 landing-contact-copy">Create a RideLink account to find a ride, offer a seat, and connect with your travel community.</p>
+    <a class="btn btn-success btn-lg px-4" href="{{ url_for('auth.register') }}">Join RideLink</a>
+</section>
+{% endblock %}

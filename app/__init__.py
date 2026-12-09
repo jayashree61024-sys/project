@@ -1,9 +1,13 @@
+import re
+
+import click
 from flask import Flask, flash, jsonify, redirect, render_template, request, url_for
-from flask_login import current_user
+from flask_login import current_user, logout_user
 from sqlalchemy import inspect, text
 
 from app.extensions import csrf, db, login_manager
-from app.models import Message, Notification
+from app.models import Message, Notification, User
+from app.security import current_operating_mode
 from config import Config
 
 
@@ -33,9 +37,20 @@ def create_app(config_class=Config) -> Flask:
 
     @app.before_request
     def enforce_authentication():
+        if current_user.is_authenticated and not current_user.is_active:
+            logout_user()
+            flash(
+                "Your account is currently unavailable. Please contact RideLink support.",
+                "warning",
+            )
+            if request.path.startswith("/api/"):
+                return jsonify({"error": "This account is currently unavailable."}), 403
+            return redirect(url_for("auth.login"))
         if current_user.is_authenticated or request.endpoint == "static":
             return None
-        if request.endpoint and request.endpoint.startswith("auth."):
+        if request.endpoint and (
+            request.endpoint.startswith("auth.") or request.endpoint == "rides.index"
+        ):
             return None
         if request.endpoint is None:
             return None
@@ -57,7 +72,47 @@ def create_app(config_class=Config) -> Flask:
         return {
             "unread_messages_count": unread_messages,
             "unread_notifications_count": unread_notifications,
+            "operating_mode": current_operating_mode(),
         }
+
+    @app.cli.command("create-admin")
+    def create_admin():
+        """Create a non-public administrator account using interactive prompts."""
+        email = click.prompt("Administrator email").strip().lower()
+        full_name = click.prompt("Administrator name").strip()
+        password = click.prompt(
+            "Administrator password", hide_input=True, confirmation_prompt=True
+        )
+        if len(full_name) < 2 or len(full_name) > 120:
+            raise click.ClickException("Administrator name must be between 2 and 120 characters.")
+        if len(email) > 120 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+            raise click.ClickException("Enter a valid email address.")
+        if (
+            len(password) < 12
+            or len(password) > 128
+            or not re.search(r"[a-z]", password)
+            or not re.search(r"[A-Z]", password)
+            or not re.search(r"\d", password)
+            or not re.search(r"[^A-Za-z0-9]", password)
+        ):
+            raise click.ClickException(
+                "Password must be 12+ characters and include uppercase, lowercase, a number, and a symbol."
+            )
+        if User.query.filter_by(email=email).first() is not None:
+            raise click.ClickException(
+                "That email already belongs to an account. No existing account was changed."
+            )
+
+        administrator = User(
+            full_name=full_name,
+            email=email,
+            role="both",
+            is_admin_account=True,
+        )
+        administrator.set_password(password)
+        db.session.add(administrator)
+        db.session.commit()
+        click.echo(f"Administrator account created for {email}. Sign in at /login.")
 
     def _error_response(code: int, title: str, description: str):
         if request.path.startswith("/api/"):
@@ -102,6 +157,36 @@ def create_app(config_class=Config) -> Flask:
                         "ALTER TABLE bookings ADD COLUMN payment_method "
                         "VARCHAR(20) NOT NULL DEFAULT 'cash'"
                     )
+                )
+        user_columns = {
+            column["name"] for column in inspect(db.engine).get_columns("users")
+        }
+        with db.engine.begin() as connection:
+            if "is_admin_account" not in user_columns:
+                connection.execute(
+                    text(
+                        "ALTER TABLE users ADD COLUMN is_admin_account "
+                        "BOOLEAN NOT NULL DEFAULT 0"
+                    )
+                )
+            if "is_blocked" not in user_columns:
+                connection.execute(
+                    text("ALTER TABLE users ADD COLUMN is_blocked BOOLEAN NOT NULL DEFAULT 0")
+                )
+            if "driver_verified" not in user_columns:
+                connection.execute(
+                    text("ALTER TABLE users ADD COLUMN driver_verified BOOLEAN NOT NULL DEFAULT 0")
+                )
+            if "driver_verification_requested" not in user_columns:
+                connection.execute(
+                    text(
+                        "ALTER TABLE users ADD COLUMN driver_verification_requested "
+                        "BOOLEAN NOT NULL DEFAULT 0"
+                    )
+                )
+            if "driver_verified_at" not in user_columns:
+                connection.execute(
+                    text("ALTER TABLE users ADD COLUMN driver_verified_at DATETIME")
                 )
 
     return app
