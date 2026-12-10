@@ -17,8 +17,19 @@
                 <dt class="col-sm-4">Vehicle</dt><dd class="col-sm-8">{{ user.vehicle_make_model or 'Not provided' }}{% if user.vehicle_plate %} ({{ user.vehicle_plate }}){% endif %}</dd>
                 <dt class="col-sm-4">Driver verification</dt>
                 <dd class="col-sm-8">
-                    {% if user.driver_verified %}Verified{% elif user.driver_verification_requested %}Pending review{% else %}Not verified{% endif %}
+                    {% if user.verification_state == 'approved' %}
+                    <span class="badge text-bg-success">Approved</span>
+                    {% elif user.verification_state == 'pending' %}
+                    <span class="badge text-bg-warning">Pending review</span>
+                    {% elif user.verification_state == 'rejected' %}
+                    <span class="badge text-bg-danger">Rejected</span>
+                    {% else %}
+                    <span class="badge text-bg-secondary">Not verified</span>
+                    {% endif %}
                     {% if user.driver_verified_at %}<span class="text-muted"> · {{ user.driver_verified_at.strftime('%b %d, %Y') }}</span>{% endif %}
+                    {% if user.verification_state == 'rejected' and user.driver_rejection_reason %}
+                    <div class="small text-danger mt-1">{{ user.driver_rejection_reason }}</div>
+                    {% endif %}
                 </dd>
                 <dt class="col-sm-4">Status</dt><dd class="col-sm-8">{% if user.is_blocked %}Blocked{% elif not user.is_active_account %}Deactivated{% else %}Active{% endif %}</dd>
             </dl>
@@ -43,18 +54,31 @@
             </div>
             <hr>
             <h2 class="h6 fw-bold">Driver verification</h2>
-            {% if user.driver_verification_requested and not user.driver_verified %}
-            <form method="post" action="{{ url_for('admin.update_driver_verification', user_id=user.id) }}" onsubmit="return confirm('Approve this user to offer rides?');">
+            {% if user.verification_state == 'pending' %}
+            <form method="post" action="{{ url_for('admin.update_driver_verification', user_id=user.id) }}" class="mb-2" onsubmit="return confirm('Approve this user to offer rides?');">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="operation" value="verify">
                 <button class="btn btn-success w-100" type="submit">Approve driver verification</button>
             </form>
-            {% elif user.driver_verified %}
+            <form method="post" action="{{ url_for('admin.update_driver_verification', user_id=user.id) }}" onsubmit="return confirm('Reject this driver verification request?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="operation" value="reject">
+                <div class="mb-2">
+                    <input type="text" class="form-control form-control-sm" name="reason" maxlength="255" placeholder="Optional rejection reason">
+                </div>
+                <button class="btn btn-outline-danger w-100" type="submit">Reject verification request</button>
+            </form>
+            {% elif user.verification_state == 'approved' %}
             <form method="post" action="{{ url_for('admin.update_driver_verification', user_id=user.id) }}" onsubmit="return confirm('Revoke this user’s driver verification?');">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="operation" value="reject">
+                <div class="mb-2">
+                    <input type="text" class="form-control form-control-sm" name="reason" maxlength="255" placeholder="Optional revocation reason">
+                </div>
                 <button class="btn btn-outline-danger w-100" type="submit">Revoke verification</button>
             </form>
+            {% elif user.verification_state == 'rejected' %}
+            <p class="small text-danger mb-0">Verification request was rejected. The driver can update their vehicle details and resubmit.</p>
             {% else %}
             <p class="small text-muted mb-0">No driver verification request is pending.</p>
             {% endif %}

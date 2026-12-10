@@ -159,6 +159,28 @@
         {% block content %}{% endblock %}
     </main>
 
+    {% if success_popup %}
+    <div class="modal fade" id="successPopupModal" tabindex="-1" aria-labelledby="successPopupModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-success text-white">
+                    <h2 class="modal-title fs-5" id="successPopupModalTitle">
+                        <i class="bi bi-check-circle-fill me-2"></i>{{ success_popup.title }}
+                    </h2>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">{{ success_popup.message }}</div>
+                <div class="modal-footer">
+                    {% if success_popup.action_url and success_popup.action_label %}
+                    <a href="{{ success_popup.action_url }}" class="btn btn-outline-success">{{ success_popup.action_label }}</a>
+                    {% endif %}
+                    <button type="button" class="btn btn-success" data-bs-dismiss="modal">OK</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
     <footer class="bg-white border-top py-3 mt-auto">
         <div class="container d-flex flex-column flex-sm-row justify-content-between align-items-center text-muted small">
             <span>RideLink Carpooling</span>
@@ -170,6 +192,16 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
             integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% if success_popup %}
+    <script>
+        window.addEventListener("DOMContentLoaded", function () {
+            const modalEl = document.getElementById("successPopupModal");
+            if (modalEl && typeof bootstrap !== "undefined") {
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            }
+        });
+    </script>
+    {% endif %}
     {% block extra_js %}{% endblock %}
 </body>
 </html>

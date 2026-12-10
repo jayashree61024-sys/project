@@ -21,7 +21,7 @@
                 <tr>
                     <td><strong>{{ user.full_name }}</strong><div class="small text-muted">{{ user.email }}</div></td>
                     <td>{{ 'Admin' if user.is_admin_account else 'Passenger + Driver' }}</td>
-                    <td>{% if user.is_admin_account %}—{% elif user.driver_verified %}<span class="badge text-bg-success">Verified</span>{% elif user.driver_verification_requested %}<span class="badge text-bg-warning">Pending</span>{% else %}<span class="badge text-bg-secondary">Not verified</span>{% endif %}</td>
+                    <td>{% if user.is_admin_account %}—{% elif user.verification_state == 'approved' %}<span class="badge text-bg-success">Verified</span>{% elif user.verification_state == 'pending' %}<span class="badge text-bg-warning">Pending</span>{% elif user.verification_state == 'rejected' %}<span class="badge text-bg-danger">Rejected</span>{% else %}<span class="badge text-bg-secondary">Not verified</span>{% endif %}</td>
                     <td>{{ user.phone_number or '—' }}</td>
                     <td>{{ user.created_at.strftime('%b %d, %Y') }}</td>
                     <td>{% if user.is_blocked %}<span class="badge text-bg-danger">Blocked</span>{% elif not user.is_active_account %}<span class="badge text-bg-secondary">Deactivated</span>{% else %}<span class="badge text-bg-success">Active</span>{% endif %}</td>

@@ -6,7 +6,7 @@
         <div class="card stat-card p-5 text-center">
             <i class="bi bi-check-circle-fill text-success display-4"></i>
             <h1 class="h3 fw-bold mt-3">Payment Confirmed</h1>
-            <p class="text-muted">Your {{ payment.payment_method|upper }} payment of ${{ "%.2f"|format(payment.amount) }} has been recorded.</p>
+            <p class="text-muted">Your {{ payment.payment_method|upper }} payment of ₹{{ "%.2f"|format(payment.amount) }} has been recorded.</p>
             {% if payment.transaction_id %}
             <p class="small"><strong>Transaction ID:</strong> {{ payment.transaction_id }}</p>
             {% endif %}

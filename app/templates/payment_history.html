@@ -15,7 +15,7 @@
             {% for payment in payments %}
             <tr>
                 <td>{{ payment.booking.ride.source_name }} &rarr; {{ payment.booking.ride.destination_name }}</td>
-                <td>${{ "%.2f"|format(payment.amount) }}</td>
+                <td>₹{{ "%.2f"|format(payment.amount) }}</td>
                 <td>{{ payment.payment_method|upper }}</td>
                 <td><span class="badge {% if payment.payment_status == 'paid' %}bg-success{% elif payment.payment_status in ('failed', 'cancelled') %}bg-danger{% else %}bg-warning text-dark{% endif %}">{{ payment.payment_status|title }}</span></td>
                 <td class="small">{{ payment.payment_date.strftime('%Y-%m-%d %H:%M') if payment.payment_date else payment.created_at.strftime('%Y-%m-%d %H:%M') }}</td>

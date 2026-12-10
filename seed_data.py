@@ -38,14 +38,13 @@ PASSENGERS = [
     ("demo.passenger5@ridelink.test", "Sana Khan"),
 ]
 
-# The current schema stores approved/pending/unrequested using two booleans.
-# It has no separate rejected status, so the last account is left unverified.
+# Driver verification states: approved, pending, and rejected.
 DRIVERS = [
     ("demo.driver1@ridelink.test", "Devika Rao", "approved", "Hyundai i20", "KA03MN4101"),
     ("demo.driver2@ridelink.test", "Arjun Menon", "approved", "Maruti Baleno", "KA05PQ6202"),
     ("demo.driver3@ridelink.test", "Nisha Iyer", "approved", "Honda City", "KA01RS7303"),
     ("demo.driver4@ridelink.test", "Karthik Shetty", "pending", "Tata Nexon", "KA51TU8404"),
-    ("demo.driver5@ridelink.test", "Meera Nair", "unverified", "Toyota Glanza", "KA03VW9505"),
+    ("demo.driver5@ridelink.test", "Meera Nair", "rejected", "Toyota Glanza", "KA03VW9505"),
 ]
 
 LOCATIONS = {
@@ -107,8 +106,26 @@ def _ensure_demo_user(
 ) -> User:
     user = User.query.filter_by(email=email).first()
     if user is not None:
+        if (
+            verification == "rejected"
+            and not user.driver_verified
+            and not user.driver_verification_requested
+            and user.driver_verification_status == "unverified"
+        ):
+            user.driver_verification_status = "rejected"
+            user.driver_rejection_reason = (
+                "Vehicle registration plate could not be verified. "
+                "Please review your vehicle details and resubmit."
+            )
         return user
 
+    verification_status = verification or "unverified"
+    rejection_reason = (
+        "Vehicle registration plate could not be verified. "
+        "Please review your vehicle details and resubmit."
+        if verification_status == "rejected"
+        else None
+    )
     user = User(
         email=email,
         full_name=full_name,
@@ -116,8 +133,11 @@ def _ensure_demo_user(
         phone_number=None,
         vehicle_make_model=vehicle,
         vehicle_plate=plate,
-        driver_verified=verification == "approved",
-        driver_verification_requested=verification == "pending",
+        driver_verified=verification_status == "approved",
+        driver_verification_requested=verification_status == "pending",
+        driver_verification_status=verification_status,
+        driver_rejection_reason=rejection_reason,
+        driver_verified_at=datetime.now(timezone.utc) if verification_status == "approved" else None,
     )
     user.set_password(DEMO_PASSWORD)
     db.session.add(user)
@@ -702,8 +722,7 @@ def main() -> None:
     print("Existing account passwords are not changed.")
     print("Pending bookings are represented by confirmed bookings with pending payments;")
     print("the database schema does not define a pending booking status.")
-    print("Driver verification uses approved, pending, and unverified states;")
-    print("the database schema has no rejected verification status.")
+    print("Driver verification records cover approved, pending, and rejected states.")
 
 
 if __name__ == "__main__":

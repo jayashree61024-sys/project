@@ -22,7 +22,7 @@
                                 <div><strong>Driver:</strong> {{ b.ride.driver.full_name }}</div>
                                 <div><strong>Pickup:</strong> {{ b.ride.source_name }} &bull; <strong>Destination:</strong> {{ b.ride.destination_name }}</div>
                                 <div><strong>Travel:</strong> {{ b.ride.travel_date }} at {{ b.ride.departure_time.strftime('%H:%M') }}</div>
-                                <div>{{ b.seats_booked }} seat(s) &bull; Total ${{ "%.2f"|format(b.total_price) }} &bull; {{ b.payment_method|upper }} payment</div>
+                                <div>{{ b.seats_booked }} seat(s) &bull; Total ₹{{ "%.2f"|format(b.total_price) }} &bull; {{ b.payment_method|upper }} payment</div>
                                 <div><strong>Payment status:</strong> {{ b.payment.payment_status|title if b.payment else 'Not recorded' }}</div>
                             </div>
                         </div>

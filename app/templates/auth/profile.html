@@ -27,11 +27,13 @@
                 </div>
                 {% if current_user.can_drive() %}
                 <h2 class="h6 fw-bold mt-4" id="vehicle-details">Vehicle details</h2>
-                <div class="alert {% if current_user.driver_verified %}alert-success{% elif current_user.driver_verification_requested %}alert-info{% else %}alert-warning{% endif %} py-2">
-                    {% if current_user.driver_verified %}
+                <div class="alert {% if current_user.verification_state == 'approved' %}alert-success{% elif current_user.verification_state == 'pending' %}alert-info{% elif current_user.verification_state == 'rejected' %}alert-danger{% else %}alert-warning{% endif %} py-2">
+                    {% if current_user.verification_state == 'approved' %}
                     Driver profile verified. You can offer rides from your account.
-                    {% elif current_user.driver_verification_requested %}
+                    {% elif current_user.verification_state == 'pending' %}
                     Verification request submitted. Ride publishing will be enabled after administrator approval.
+                    {% elif current_user.verification_state == 'rejected' %}
+                    Verification request rejected: {{ current_user.driver_rejection_reason or 'Please check your vehicle details and resubmit.' }}
                     {% else %}
                     Driver verification is required before you can offer rides.
                     {% endif %}
@@ -51,7 +53,7 @@
                     <button type="submit" name="action" value="save_profile" class="btn btn-success w-100 fw-semibold">Save Changes</button>
                     {% if current_user.can_drive() and not current_user.driver_verified %}
                     <button type="submit" name="action" value="request_driver_verification" class="btn btn-outline-success w-100 fw-semibold">
-                        Request Driver Verification
+                        {{ 'Resubmit Driver Verification' if current_user.verification_state == 'rejected' else 'Request Driver Verification' }}
                     </button>
                     {% endif %}
                 </div>

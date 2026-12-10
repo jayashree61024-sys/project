@@ -1,7 +1,7 @@
 import re
 
 import click
-from flask import Flask, flash, jsonify, redirect, render_template, request, url_for
+from flask import Flask, flash, jsonify, redirect, render_template, request, session, url_for
 from flask_login import current_user, logout_user
 from sqlalchemy import MetaData, inspect, text
 from sqlalchemy.schema import CreateIndex, CreateTable
@@ -124,9 +124,11 @@ def create_app(config_class=Config) -> Flask:
             unread_notifications = Notification.query.filter_by(
                 user_id=current_user.id, is_read=False
             ).count()
+        success_popup = session.pop("success_popup", None)
         return {
             "unread_messages_count": unread_messages,
             "unread_notifications_count": unread_notifications,
+            "success_popup": success_popup,
         }
 
     @app.cli.command("create-admin")
@@ -240,6 +242,25 @@ def create_app(config_class=Config) -> Flask:
                         "ALTER TABLE users ADD COLUMN driver_verification_requested "
                         "BOOLEAN NOT NULL DEFAULT 0"
                     )
+                )
+            if "driver_verification_status" not in user_columns:
+                connection.execute(
+                    text(
+                        "ALTER TABLE users ADD COLUMN driver_verification_status "
+                        "VARCHAR(20) NOT NULL DEFAULT 'unverified'"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "UPDATE users SET driver_verification_status = CASE "
+                        "WHEN driver_verified = 1 THEN 'approved' "
+                        "WHEN driver_verification_requested = 1 THEN 'pending' "
+                        "ELSE 'unverified' END"
+                    )
+                )
+            if "driver_rejection_reason" not in user_columns:
+                connection.execute(
+                    text("ALTER TABLE users ADD COLUMN driver_rejection_reason VARCHAR(255)")
                 )
             if "driver_verified_at" not in user_columns:
                 connection.execute(

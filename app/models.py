@@ -39,6 +39,10 @@ class User(UserMixin, db.Model):
     driver_verification_requested = db.Column(
         db.Boolean, nullable=False, default=False, server_default=text("0")
     )
+    driver_verification_status = db.Column(
+        db.String(20), nullable=False, default="unverified", server_default="unverified"
+    )
+    driver_rejection_reason = db.Column(db.String(255), nullable=True)
     driver_verified_at = db.Column(db.DateTime(timezone=True), nullable=True)
     is_active_account = db.Column(db.Boolean, nullable=False, default=True)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
@@ -47,6 +51,10 @@ class User(UserMixin, db.Model):
         CheckConstraint(
             "role IN ('driver', 'passenger', 'both', 'admin')",
             name="ck_users_role",
+        ),
+        CheckConstraint(
+            "driver_verification_status IN ('unverified', 'pending', 'approved', 'rejected')",
+            name="ck_users_driver_verification_status",
         ),
     )
 
@@ -104,6 +112,17 @@ class User(UserMixin, db.Model):
 
     def can_book(self) -> bool:
         return not self.is_admin and self.role in ("passenger", "driver", "both")
+
+    @property
+    def verification_state(self) -> str:
+        """Return consistent verification state derived from the latest DB fields."""
+        if self.driver_verified:
+            return "approved"
+        if self.driver_verification_requested or self.driver_verification_status == "pending":
+            return "pending"
+        if self.driver_verification_status == "rejected":
+            return "rejected"
+        return "unverified"
 
 
 class LoginAttempt(db.Model):

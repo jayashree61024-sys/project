@@ -11,7 +11,7 @@
                     </span>
                     <span class="ms-2 text-muted small">{{ ride.travel_date }} at {{ ride.departure_time.strftime('%H:%M') }}</span>
                 </div>
-                <div class="fs-4 fw-bold text-success">${{ "%.2f"|format(ride.price_per_seat) }} <span class="fs-6 text-muted fw-normal">/ seat</span></div>
+                <div class="fs-4 fw-bold text-success">₹{{ "%.2f"|format(ride.price_per_seat) }} <span class="fs-6 text-muted fw-normal">/ seat</span></div>
             </div>
 
             <h1 class="h4 fw-bold mb-1">{{ ride.source_name }}</h1>
@@ -112,7 +112,7 @@
                 </div>
                 <p class="small text-muted mb-3">
                     Seats booked: <strong>{{ user_booking.seats_booked }}</strong> &bull;
-                    Total: <strong>${{ "%.2f"|format(user_booking.total_price) }}</strong> &bull;
+                    Total: <strong>₹{{ "%.2f"|format(user_booking.total_price) }}</strong> &bull;
                     Payment: <strong>{{ user_booking.payment_method|upper }}</strong>
                 </p>
                 <div class="d-grid gap-2">

@@ -17,7 +17,12 @@ from app.services.environmental_service import (
     record_environmental_impact_for_ride,
 )
 from app.services.maps_service import haversine_km, validate_coordinates
-from app.services.route_matching_service import find_matching_rides
+from app.services.route_matching_service import (
+    BENGALURU_AREA_COORDINATES,
+    _normalized_location_name,
+    find_matching_rides,
+    find_upcoming_dates_for_route,
+)
 from app.services.tracking_service import stop_ride_tracking
 from app.security import driver_required, passenger_required, ride_owner_required
 
@@ -30,10 +35,42 @@ def map_location_search():
     query = (request.args.get("q") or "").strip()
     if len(query) < 3:
         return jsonify([])
+
+    normalized_query = _normalized_location_name(query)
+    local_matches = []
+    if normalized_query:
+        for area_name, (lat, lng) in BENGALURU_AREA_COORDINATES.items():
+            if normalized_query in area_name or area_name in normalized_query:
+                display = area_name.upper() if area_name in ("kssem college", "mg road", "btm layout", "hsr layout", "jp nagar", "kr puram") else area_name.title()
+                if area_name == "kssem college":
+                    display = "KSSEM College, Bengaluru"
+                elif area_name == "mg road":
+                    display = "MG Road, Bengaluru"
+                elif area_name == "btm layout":
+                    display = "BTM Layout, Bengaluru"
+                elif area_name == "hsr layout":
+                    display = "HSR Layout, Bengaluru"
+                elif area_name == "jp nagar":
+                    display = "JP Nagar, Bengaluru"
+                elif area_name == "kr puram":
+                    display = "KR Puram, Bengaluru"
+                else:
+                    display = f"{area_name.title()}, Bengaluru"
+                local_matches.append({
+                    "display_name": display,
+                    "lat": str(lat),
+                    "lon": str(lng),
+                    "osm_type": "local",
+                    "osm_id": area_name.replace(" ", "_"),
+                })
+
     params = urllib.parse.urlencode({
         "q": query,
         "format": "json",
         "addressdetails": "1",
+        "countrycodes": "in",
+        "viewbox": "77.35,13.20,77.85,12.75",
+        "bounded": "0",
         "limit": "6",
     })
     request_obj = urllib.request.Request(
@@ -46,8 +83,16 @@ def map_location_search():
     try:
         with urllib.request.urlopen(request_obj, timeout=10) as response:
             results = json.loads(response.read().decode("utf-8"))
+        if local_matches:
+            seen_names = {r.get("display_name") for r in local_matches}
+            for item in results:
+                if item.get("display_name") not in seen_names:
+                    local_matches.append(item)
+            return jsonify(local_matches[:6])
         return jsonify(results)
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
+        if local_matches:
+            return jsonify(local_matches[:6])
         return jsonify({"error": "Location search is temporarily unavailable."}), 503
 
 
@@ -130,6 +175,7 @@ def index():
 @rides_bp.route("/dashboard")
 @login_required
 def dashboard():
+    db.session.refresh(current_user)
     if current_user.is_admin:
         return redirect(url_for("admin.dashboard"))
     if current_user.can_drive():
@@ -242,6 +288,7 @@ def search():
     )
     search_error = None
     matches = []
+    other_date_matches = []
     if search_attempted:
         if not source_q or not dest_q:
             search_error = "Enter both a pickup location and a destination."
@@ -295,10 +342,29 @@ def search():
                         "RIDE_MATCH_MAX_DROPOFF_DETOUR_KM"
                     ],
                 )
+                if not matches:
+                    other_date_matches = find_upcoming_dates_for_route(
+                        passenger_id=current_user.id,
+                        excluded_date=travel_date,
+                        seats=min_seats,
+                        pickup_name=source_q,
+                        dropoff_name=dest_q,
+                        pickup_lat=source_lat if coordinates_selected else None,
+                        pickup_lng=source_lng if coordinates_selected else None,
+                        dropoff_lat=dest_lat if coordinates_selected else None,
+                        dropoff_lng=dest_lng if coordinates_selected else None,
+                        max_pickup_detour_km=current_app.config[
+                            "RIDE_MATCH_MAX_PICKUP_DETOUR_KM"
+                        ],
+                        max_dropoff_detour_km=current_app.config[
+                            "RIDE_MATCH_MAX_DROPOFF_DETOUR_KM"
+                        ],
+                    )
 
     return render_template(
         "search_rides.html",
         matches=matches,
+        other_date_matches=other_date_matches,
         search_attempted=search_attempted,
         search_error=search_error,
         today=date.today().isoformat(),

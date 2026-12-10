@@ -5,7 +5,7 @@ import secrets
 import smtplib
 from urllib.parse import urljoin, urlparse
 
-from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 from sqlalchemy.exc import IntegrityError
 
@@ -73,6 +73,8 @@ def _send_password_reset_email(user: User, token: str) -> None:
 @auth_bp.route("/register", methods=["GET", "POST"])
 def register():
     if current_user.is_authenticated:
+        if current_user.is_admin:
+            return redirect(url_for("admin.dashboard"))
         return redirect(url_for("rides.dashboard"))
 
     if request.method == "POST":
@@ -131,6 +133,8 @@ def register():
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
     if current_user.is_authenticated:
+        if current_user.is_admin:
+            return redirect(url_for("admin.dashboard"))
         return redirect(url_for("rides.dashboard"))
 
     if request.method == "POST":
@@ -336,6 +340,8 @@ def profile():
                 current_user.driver_verified = False
                 current_user.driver_verified_at = None
                 current_user.driver_verification_requested = False
+                current_user.driver_verification_status = "unverified"
+                current_user.driver_rejection_reason = None
                 if was_verified:
                     flash(
                         "Your vehicle details changed. Request driver verification again before offering another ride.",
@@ -353,6 +359,8 @@ def profile():
                     flash("Your driver profile is already verified.", "info")
                 else:
                     current_user.driver_verification_requested = True
+                    current_user.driver_verification_status = "pending"
+                    current_user.driver_rejection_reason = None
                     db.session.commit()
                     flash(
                         "Driver verification requested. You can offer rides after an administrator approves your vehicle details.",
@@ -363,7 +371,13 @@ def profile():
                 return render_template("auth/profile.html"), 400
 
         db.session.commit()
-        flash("Profile updated successfully.", "success")
-        return redirect(url_for("auth.profile"))
+        flash("Profile updated successfully!", "success")
+        session["success_popup"] = {
+            "title": "Profile Updated",
+            "message": "Profile updated successfully!",
+        }
+        if current_user.is_admin:
+            return redirect(url_for("admin.dashboard"))
+        return redirect(url_for("rides.dashboard"))
 
     return render_template("auth/profile.html")

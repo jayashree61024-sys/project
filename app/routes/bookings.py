@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
 
 from app.extensions import db
@@ -119,6 +119,16 @@ def book_ride(ride_id: int):
             f"Booking confirmed for {booking.seats_booked} seat(s)!",
             "success",
         )
+        session["success_popup"] = {
+            "title": "Booking Confirmed!",
+            "message": (
+                f"Booking confirmed for {booking.seats_booked} seat(s) on "
+                f"{booking.ride.source_name} \u2192 {booking.ride.destination_name}. "
+                f"Total: \u20b9{booking.total_price:.2f} ({booking.payment_method.upper()})."
+            ),
+            "action_url": url_for("rides.my_rides"),
+            "action_label": "View My Bookings",
+        }
         if booking.payment_method == "upi":
             return redirect(url_for("payments.payment_page", booking_id=booking.id))
         return redirect(url_for("rides.ride_detail", ride_id=ride_id))

@@ -316,8 +316,9 @@ def update_driver_verification(user_id: int):
         abort(403)
 
     operation = (request.form.get("operation") or "").strip()
+    reason = (request.form.get("reason") or "").strip()[:255]
     if operation == "verify":
-        if not user.driver_verification_requested:
+        if user.verification_state != "pending":
             flash("This user has not requested driver verification.", "warning")
             return redirect(url_for("admin.user_detail", user_id=user.id))
         if not user.vehicle_make_model or not user.vehicle_plate:
@@ -325,13 +326,38 @@ def update_driver_verification(user_id: int):
             return redirect(url_for("admin.user_detail", user_id=user.id))
         user.driver_verified = True
         user.driver_verification_requested = False
+        user.driver_verification_status = "approved"
+        user.driver_rejection_reason = None
         user.driver_verified_at = datetime.now(timezone.utc)
         details = "Verified driver profile after reviewing vehicle details."
+        db.session.add(
+            Notification(
+                user_id=user.id,
+                notification_type="driver_verification",
+                title="Driver Verification Approved",
+                message="Your vehicle details have been approved. You can now publish rides on RideLink.",
+                action_url="/dashboard",
+            )
+        )
     elif operation == "reject":
         user.driver_verified = False
         user.driver_verification_requested = False
+        user.driver_verification_status = "rejected"
+        user.driver_rejection_reason = (
+            reason
+            or "Your driver verification request was rejected. Please review and update your vehicle details before resubmitting."
+        )
         user.driver_verified_at = None
-        details = "Rejected or revoked driver verification."
+        details = f"Rejected or revoked driver verification. Reason: {user.driver_rejection_reason}"
+        db.session.add(
+            Notification(
+                user_id=user.id,
+                notification_type="driver_verification",
+                title="Driver Verification Update",
+                message=user.driver_rejection_reason,
+                action_url="/profile#vehicle-details",
+            )
+        )
     else:
         abort(400)
 

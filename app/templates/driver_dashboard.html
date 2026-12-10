@@ -8,21 +8,45 @@
         <p class="text-muted mb-0">Manage your rides, passengers, payments, and shared impact.</p>
     </div>
     <div class="d-flex flex-wrap gap-2">
-        {% if current_user.driver_verified %}
+        {% if current_user.verification_state == 'approved' %}
         <a class="btn btn-success px-4" href="{{ url_for('rides.create_ride') }}"><i class="bi bi-plus-lg me-2"></i>Offer a ride</a>
         {% else %}
         <a class="btn btn-warning px-4" href="{{ url_for('auth.profile', _anchor='vehicle-details') }}">
-            <i class="bi bi-shield-check me-2"></i>Complete driver verification
+            <i class="bi bi-shield-check me-2"></i>{{ 'Resubmit driver verification' if current_user.verification_state == 'rejected' else 'Verification status' if current_user.verification_state == 'pending' else 'Complete driver verification' }}
         </a>
         {% endif %}
         <a class="btn btn-outline-primary px-4" href="{{ url_for('rides.search') }}">
-                <i class="bi bi-person-walking me-2"></i>Travel as Passenger
+            <i class="bi bi-person-walking me-2"></i>Travel as Passenger
+        </a>
+        <a class="btn btn-outline-secondary px-3" href="{{ url_for('rides.my_rides') }}">
+            <i class="bi bi-journal-check me-2"></i>My Bookings
         </a>
     </div>
 </section>
 
-{% if not current_user.driver_verified %}
+{% if current_user.verification_state == 'approved' %}
+<div class="alert alert-success d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <div>
+        <i class="bi bi-patch-check-fill me-2"></i>
+        <strong>Driver verification approved!</strong> Your vehicle ({{ current_user.vehicle_make_model or 'Verified Vehicle' }}{% if current_user.vehicle_plate %} &bull; {{ current_user.vehicle_plate }}{% endif %}) is verified and you can publish rides.
+    </div>
+</div>
+{% elif current_user.verification_state == 'pending' %}
+<div class="alert alert-info">
+    <i class="bi bi-hourglass-split me-2"></i>
+    <strong>Verification pending:</strong> Your driver verification request has been submitted and is awaiting administrator approval. Ride publishing will be enabled once approved.
+</div>
+{% elif current_user.verification_state == 'rejected' %}
+<div class="alert alert-danger d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <div>
+        <i class="bi bi-exclamation-octagon-fill me-2"></i>
+        <strong>Verification rejected:</strong> {{ current_user.driver_rejection_reason or 'Please update your vehicle details and resubmit for verification.' }}
+    </div>
+    <a class="btn btn-sm btn-outline-danger" href="{{ url_for('auth.profile', _anchor='vehicle-details') }}">Correct &amp; Resubmit</a>
+</div>
+{% else %}
 <div class="alert alert-warning">
+    <i class="bi bi-shield-exclamation me-2"></i>
     Add your vehicle make, model, and registration plate in your profile, then request verification. Ride publishing is enabled after an administrator approves your details.
 </div>
 {% endif %}
