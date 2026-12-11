@@ -15,7 +15,7 @@ def utcnow():
 
 
 class User(UserMixin, db.Model):
-    """Registered platform user (driver, passenger, or both)."""
+    """Registered platform user (administrator, driver, or passenger)."""
 
     __tablename__ = "users"
 
@@ -123,6 +123,18 @@ class User(UserMixin, db.Model):
         if self.driver_verification_status == "rejected":
             return "rejected"
         return "unverified"
+
+    @property
+    def role_label(self) -> str:
+        """Display the account's actual role without combining capabilities."""
+        if self.is_admin:
+            return "Administrator"
+        if self.role == "driver":
+            return "Driver"
+        if self.role == "passenger":
+            return "Passenger"
+        # "both" is retained only for backwards compatibility with older accounts.
+        return "Driver" if self.can_drive() else "Passenger"
 
 
 class LoginAttempt(db.Model):

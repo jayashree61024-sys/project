@@ -12,7 +12,7 @@
             <dl class="row mb-0">
                 <dt class="col-sm-4">Email</dt><dd class="col-sm-8">{{ user.email }}</dd>
                 <dt class="col-sm-4">Phone</dt><dd class="col-sm-8">{{ user.phone_number or 'Not provided' }}</dd>
-                <dt class="col-sm-4">Account type</dt><dd class="col-sm-8">{{ 'Administrator' if user.is_admin_account else 'Passenger and Driver' }}</dd>
+                <dt class="col-sm-4">Account type</dt><dd class="col-sm-8">{{ user.role_label }}</dd>
                 <dt class="col-sm-4">Registered</dt><dd class="col-sm-8">{{ user.created_at.strftime('%b %d, %Y %H:%M') }}</dd>
                 <dt class="col-sm-4">Vehicle</dt><dd class="col-sm-8">{{ user.vehicle_make_model or 'Not provided' }}{% if user.vehicle_plate %} ({{ user.vehicle_plate }}){% endif %}</dd>
                 <dt class="col-sm-4">Driver verification</dt>

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Travel as Passenger — RideLink{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <p class="text-success text-uppercase fw-semibold small mb-1">Driver travel booking</p>
+        <h1 class="h3 fw-bold mb-0">Travel as Passenger</h1>
+    </div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-outline-success" href="{{ url_for('rides.driver_passenger_bookings') }}">
+            <i class="bi bi-journal-check me-1"></i>My Passenger Bookings
+        </a>
+        <a class="btn btn-outline-secondary" href="{{ url_for('rides.dashboard') }}">Return to Driver Dashboard</a>
+    </div>
+</div>
+
+<div class="card stat-card p-3 p-md-4 mb-4">
+    <form method="get" action="{{ url_for('rides.driver_travel_as_passenger') }}" class="row g-3 align-items-end">
+        <div class="col-md-5">
+            <label for="driver-source" class="form-label fw-semibold">Pickup location</label>
+            <input type="text" class="form-control" id="driver-source" name="source" value="{{ filters.source }}" required>
+            <input type="hidden" name="source_lat" value="{{ filters.source_lat }}">
+            <input type="hidden" name="source_lng" value="{{ filters.source_lng }}">
+        </div>
+        <div class="col-md-5">
+            <label for="driver-destination" class="form-label fw-semibold">Destination</label>
+            <input type="text" class="form-control" id="driver-destination" name="destination" value="{{ filters.destination }}" required>
+            <input type="hidden" name="dest_lat" value="{{ filters.dest_lat }}">
+            <input type="hidden" name="dest_lng" value="{{ filters.dest_lng }}">
+        </div>
+        <div class="col-md-4">
+            <label for="driver-travel-date" class="form-label fw-semibold">Travel date</label>
+            <input type="date" class="form-control" id="driver-travel-date" name="travel_date" value="{{ filters.travel_date }}" min="{{ today }}" required>
+        </div>
+        <div class="col-md-3">
+            <label for="driver-seats" class="form-label fw-semibold">Seats</label>
+            <input type="number" class="form-control" id="driver-seats" name="seats" min="1" max="8" value="{{ filters.seats }}" required>
+        </div>
+        <div class="col-md-3">
+            <button type="submit" class="btn btn-success w-100"><i class="bi bi-search me-1"></i>Find Rides</button>
+        </div>
+    </form>
+</div>
+
+{% if search_error %}
+<div class="alert alert-danger">{{ search_error }}</div>
+{% elif search_attempted and not matches %}
+<div class="card stat-card p-4 text-center text-muted">No available rides match this route and date.</div>
+{% endif %}
+
+{% if matches %}
+<h2 class="h5 fw-bold mb-3">Available matching rides</h2>
+<div class="row g-3">
+    {% for match in matches %}
+    <div class="col-md-6 col-xl-4">
+        <div class="card stat-card h-100">
+            <div class="card-body d-flex flex-column">
+                <div class="d-flex justify-content-between mb-3">
+                    <span class="badge bg-success-subtle text-success">{{ match.ride.travel_date }} · {{ match.ride.departure_time.strftime('%H:%M') }}</span>
+                    <strong class="text-success">₹{{ "%.2f"|format(match.ride.price_per_seat) }}/seat</strong>
+                </div>
+                <h3 class="h6 fw-bold">{{ match.ride.source_name }} → {{ match.ride.destination_name }}</h3>
+                <div class="small text-muted mb-3">
+                    Driver: {{ match.ride.driver.full_name }}<br>
+                    {{ match.ride.available_seats }} seats available
+                </div>
+                <form method="post" action="{{ url_for('rides.driver_book_as_passenger', ride_id=match.ride.id) }}" class="mt-auto">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="pickup_lat" value="{{ filters.source_lat }}">
+                    <input type="hidden" name="pickup_lng" value="{{ filters.source_lng }}">
+                    <input type="hidden" name="dropoff_lat" value="{{ filters.dest_lat }}">
+                    <input type="hidden" name="dropoff_lng" value="{{ filters.dest_lng }}">
+                    <input type="hidden" name="seats_booked" value="{{ filters.seats }}">
+                    <label class="form-label small fw-semibold">Payment method</label>
+                    <select class="form-select mb-2" name="payment_method" required>
+                        <option value="">Choose payment</option>
+                        <option value="cash">Cash</option>
+                        <option value="upi">UPI</option>
+                    </select>
+                    <button type="submit" class="btn btn-success w-100">Book Seat</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

@@ -42,7 +42,11 @@ def admin_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
         if not current_user.is_admin:
-            abort(403)
+            message = "Access Denied! You are not authorized to access the Admin Dashboard."
+            if request.path.startswith("/api/"):
+                return jsonify({"error": message}), 403
+            flash(message, "danger")
+            return redirect(url_for("rides.dashboard"))
         return view(*args, **kwargs)
 
     return wrapped

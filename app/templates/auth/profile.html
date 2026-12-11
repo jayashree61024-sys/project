@@ -18,7 +18,7 @@
                 </div>
                 <div class="mb-3">
                     <label class="form-label">Account capabilities</label>
-                    <input class="form-control" value="{{ 'Administrator' if current_user.is_admin else 'Driver and Passenger' if current_user.can_drive() and current_user.can_book() else 'Driver' if current_user.can_drive() else 'Passenger' }}" disabled>
+                    <input class="form-control" value="{{ current_user.role_label }}" disabled>
                     <div class="form-text">{% if current_user.is_admin %}Administrator permissions are separate from travel accounts.{% else %}Search and booking are available alongside your driver capabilities without changing your account role.{% endif %}</div>
                 </div>
                 <div class="mb-3">

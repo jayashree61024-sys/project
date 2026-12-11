@@ -112,10 +112,7 @@
                         </a>
                         <ul class="dropdown-menu dropdown-menu-end">
                             <li class="dropdown-header">
-                                {% if current_user.is_admin %}Administrator
-                                {% elif current_user.can_drive() and current_user.can_book() %}Driver + Passenger Account
-                                {% elif current_user.can_drive() %}Driver Account
-                                {% else %}Passenger Account{% endif %}
+                                {{ current_user.role_label }}
                             </li>
                             {% if current_user.is_admin %}
                             <li><a class="dropdown-item" href="{{ url_for('admin.settings') }}">Admin Settings</a></li>
@@ -134,7 +131,7 @@
                     </li>
                     {% else %}
                     <li class="nav-item"><a class="nav-link" href="{{ url_for('auth.login') }}">Passenger / Driver Login</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{{ url_for('auth.login') }}">Admin Login</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{{ url_for('auth.admin_login') }}">Admin Login</a></li>
                     <li class="nav-item">
                         <a class="btn btn-light btn-sm ms-lg-2 text-success fw-semibold" href="{{ url_for('auth.register') }}">Sign Up</a>
                     </li>

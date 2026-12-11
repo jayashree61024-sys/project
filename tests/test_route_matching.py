@@ -186,3 +186,47 @@ def test_route_matching_ranks_lower_detours_before_departure_time(app):
             closer_ride.id,
             farther_ride.id,
         ]
+
+
+def test_known_location_names_match_exact_and_nearby_text_routes(app):
+    travel_date = date.today() + timedelta(days=1)
+    with app.app_context():
+        driver = create_user("known-route-driver@example.com", role="driver")
+        ride = create_ride(
+            driver,
+            source_name="Electronic City",
+            source_lat=12.8452,
+            source_lng=77.6602,
+            destination_name="Koramangala",
+            destination_lat=12.9352,
+            destination_lng=77.6245,
+            travel_date=travel_date,
+            departure_time=time(8),
+        )
+        _set_route_geometry(
+            ride,
+            [
+                [77.6602, 12.8452],
+                [77.6389, 12.9116],
+                [77.6227, 12.9170],
+                [77.6245, 12.9352],
+            ],
+        )
+
+        exact = find_matching_rides(
+            pickup_name="Electronic City",
+            dropoff_name="Koramangala",
+            travel_date=travel_date,
+            seats=1,
+        )
+        assert exact
+        assert exact[0].ride.id == ride.id
+
+        nearby = find_matching_rides(
+            pickup_name="HSR Layout",
+            dropoff_name="Koramangala",
+            travel_date=travel_date,
+            seats=1,
+        )
+        assert nearby
+        assert nearby[0].ride.id == ride.id

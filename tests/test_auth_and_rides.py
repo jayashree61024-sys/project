@@ -21,16 +21,16 @@ def test_register_and_login_flow(client, app):
     )
     assert res.status_code == 200
     assert b"Alice Driver" in res.data
-    assert b"Driver dashboard" in res.data
-    assert b"Travel as Passenger" in res.data
+    assert b"Passenger dashboard" in res.data
 
     with app.app_context():
         user = User.query.filter_by(email="alice@example.com").first()
         assert user is not None
         assert user.check_password("SecurePassword123!")
         assert user.password_hash != "SecurePassword123!"
-        assert user.role == "both"
-        assert user.can_book() and user.can_drive()
+        assert user.role == "passenger"
+        assert user.can_book()
+        assert not user.can_drive()
         assert user.driver_verified is False
 
 
@@ -48,9 +48,9 @@ def test_registration_opens_dashboard_without_limiting_account_capabilities(clie
         follow_redirects=True,
     )
     assert response.status_code == 200
-    assert b"Driver dashboard" in response.data
+    assert b"Passenger dashboard" in response.data
     assert b"Find Rides" in response.data
-    assert b"Travel as Passenger" in response.data
+    assert b"Travel as Passenger" not in response.data
 
 
 def test_dual_capability_account_uses_both_features_without_role_changes(client, app):
@@ -67,31 +67,32 @@ def test_dual_capability_account_uses_both_features_without_role_changes(client,
         follow_redirects=True,
     )
     assert registration.status_code == 200
-    assert b"Driver dashboard" in registration.data
+    assert b"Passenger dashboard" in registration.data
 
     with app.app_context():
         user = User.query.filter_by(email="dual-mode@example.com").one()
         user_id = user.id
-        assert user.role == "both"
+        assert user.role == "passenger"
         assert user.is_admin_account is False
         assert User.query.filter_by(email="dual-mode@example.com").count() == 1
-        assert user.can_book() and user.can_drive()
+        assert user.can_book()
+        assert not user.can_drive()
 
     driver_dashboard = client.get("/dashboard")
     assert driver_dashboard.status_code == 200
-    assert b"Driver dashboard" in driver_dashboard.data
-    assert b"Travel as Passenger" in driver_dashboard.data
+    assert b"Passenger dashboard" in driver_dashboard.data
+    assert b"Travel as Passenger" not in driver_dashboard.data
     assert b"Find Rides" in client.get("/rides/search").data
 
     blocked_creation = client.get("/rides/create", follow_redirects=True)
-    assert b"Complete your vehicle details and receive driver verification" in blocked_creation.data
+    assert b"cannot access driver features" in blocked_creation.data.lower()
     with app.app_context():
         assert Ride.query.count() == 0
 
     with app.app_context():
         assert User.query.filter_by(email="dual-mode@example.com").count() == 1
         assert db.session.get(User, user_id).id == user_id
-        assert db.session.get(User, user_id).role == "both"
+        assert db.session.get(User, user_id).role == "passenger"
 
 
 def test_duplicate_registration_is_rejected(client, app):

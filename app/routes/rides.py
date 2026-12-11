@@ -24,6 +24,7 @@ from app.services.route_matching_service import (
     find_upcoming_dates_for_route,
 )
 from app.services.tracking_service import stop_ride_tracking
+from app.services.booking_service import BookingError, create_booking
 from app.security import driver_required, passenger_required, ride_owner_required
 
 rides_bp = Blueprint("rides", __name__)
@@ -248,6 +249,143 @@ def dashboard():
         active_bookings=active_bookings,
         recent_bookings=recent_bookings,
         environmental_summary=get_user_environmental_summary(current_user.id),
+    )
+
+
+@rides_bp.route("/driver/travel-as-passenger")
+@driver_required
+def driver_travel_as_passenger():
+    """Search and book rides for a driver without changing the account role."""
+    source_q = (request.args.get("source") or "").strip()
+    dest_q = (request.args.get("destination") or "").strip()
+    date_str = (request.args.get("travel_date") or "").strip()
+    seats_str = (request.args.get("seats") or "1").strip()
+    source_lat = request.args.get("source_lat", type=float)
+    source_lng = request.args.get("source_lng", type=float)
+    dest_lat = request.args.get("dest_lat", type=float)
+    dest_lng = request.args.get("dest_lng", type=float)
+
+    try:
+        seats = int(seats_str)
+    except ValueError:
+        seats = 0
+
+    search_attempted = "source" in request.args or "destination" in request.args
+    search_error = None
+    matches = []
+    if search_attempted:
+        if not source_q or not dest_q:
+            search_error = "Enter both a pickup location and a destination."
+        elif seats < 1 or seats > 8:
+            search_error = "Choose between 1 and 8 seats."
+        else:
+            try:
+                travel_date = (
+                    datetime.strptime(date_str, "%Y-%m-%d").date()
+                    if date_str
+                    else date.today() + timedelta(days=1)
+                )
+            except ValueError:
+                travel_date = None
+                search_error = "Choose a valid travel date."
+            if travel_date and travel_date < date.today():
+                search_error = "Travel date cannot be in the past."
+            if not search_error:
+                coordinates_selected = all(
+                    validate_coordinates(lat, lng)
+                    for lat, lng in (
+                        (source_lat, source_lng),
+                        (dest_lat, dest_lng),
+                    )
+                )
+                matches = find_matching_rides(
+                    passenger_id=current_user.id,
+                    pickup_lat=source_lat if coordinates_selected else None,
+                    pickup_lng=source_lng if coordinates_selected else None,
+                    dropoff_lat=dest_lat if coordinates_selected else None,
+                    dropoff_lng=dest_lng if coordinates_selected else None,
+                    pickup_name=source_q,
+                    dropoff_name=dest_q,
+                    travel_date=travel_date,
+                    seats=seats,
+                )
+
+    return render_template(
+        "driver_travel_as_passenger.html",
+        matches=matches,
+        search_attempted=search_attempted,
+        search_error=search_error,
+        today=date.today().isoformat(),
+        filters={
+            "source": source_q,
+            "destination": dest_q,
+            "travel_date": date_str or (date.today() + timedelta(days=1)).isoformat(),
+            "seats": seats if seats > 0 else 1,
+            "source_lat": source_lat if source_lat is not None else "",
+            "source_lng": source_lng if source_lng is not None else "",
+            "dest_lat": dest_lat if dest_lat is not None else "",
+            "dest_lng": dest_lng if dest_lng is not None else "",
+        },
+    )
+
+
+@rides_bp.route(
+    "/driver/travel-as-passenger/<int:ride_id>/book",
+    methods=["POST"],
+)
+@driver_required
+def driver_book_as_passenger(ride_id: int):
+    seats = request.form.get("seats_booked", type=int) or 1
+    payment_method = (request.form.get("payment_method") or "").strip().lower()
+    if payment_method not in ("cash", "upi"):
+        flash("Choose cash or UPI before confirming your booking.", "danger")
+        return redirect(url_for("rides.driver_travel_as_passenger"))
+    try:
+        booking = create_booking(
+            ride_id=ride_id,
+            passenger=current_user,
+            seats_requested=seats,
+            payment_method=payment_method,
+            pickup_latitude=request.form.get("pickup_lat", type=float),
+            pickup_longitude=request.form.get("pickup_lng", type=float),
+            dropoff_latitude=request.form.get("dropoff_lat", type=float),
+            dropoff_longitude=request.form.get("dropoff_lng", type=float),
+        )
+        flash(
+            f"Passenger booking confirmed for {booking.seats_booked} seat(s)!",
+            "success",
+        )
+        if payment_method == "upi":
+            return redirect(url_for("payments.payment_page", booking_id=booking.id))
+        return redirect(url_for("rides.driver_passenger_bookings"))
+    except BookingError as exc:
+        flash(str(exc), "danger")
+        return redirect(url_for("rides.driver_travel_as_passenger"))
+
+
+@rides_bp.route("/driver/passenger-bookings")
+@driver_required
+def driver_passenger_bookings():
+    bookings = (
+        Booking.query.filter_by(passenger_id=current_user.id)
+        .order_by(Booking.created_at.desc())
+        .all()
+    )
+    cancellable_booking_ids = {
+        booking.id
+        for booking in bookings
+        if booking.status == "confirmed"
+        and booking.ride.status == "scheduled"
+        and datetime.combine(
+            booking.ride.travel_date,
+            booking.ride.departure_time,
+        )
+        > datetime.now()
+    }
+    return render_template(
+        "driver_passenger_bookings.html",
+        passenger_bookings=bookings,
+        cancellable_booking_ids=cancellable_booking_ids,
     )
 
 

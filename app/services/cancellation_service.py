@@ -29,7 +29,7 @@ def find_alternative_rides(
     available seats, and price. Never automatically books a ride.
     """
     max_radius_km = float(current_app.config.get("ALT_RIDE_MAX_RADIUS_KM", 25.0))
-    date_window = int(current_app.config.get("ALT_RIDE_DATE_WINDOW_DAYS", 1))
+    date_window = int(current_app.config.get("ALT_RIDE_DATE_WINDOW_DAYS", 7))
 
     min_date = original_ride.travel_date - timedelta(days=date_window)
     max_date = original_ride.travel_date + timedelta(days=date_window)
@@ -69,17 +69,6 @@ def find_alternative_rides(
     for ride in candidates:
         if ride.id in existing_ride_ids:
             continue
-        if match_ride_segment(
-            ride,
-            ride.source_lat,
-            ride.source_lng,
-            ride.destination_lat,
-            ride.destination_lng,
-            max_pickup_detour_km=max_radius_km,
-            max_dropoff_detour_km=max_radius_km,
-        ) is None:
-            continue
-
         src_dist = haversine_km(
             original_ride.source_lat,
             original_ride.source_lng,
@@ -92,7 +81,19 @@ def find_alternative_rides(
             ride.destination_lat,
             ride.destination_lng,
         )
-        if src_dist > max_radius_km or dst_dist > max_radius_km:
+        endpoint_match = (
+            src_dist <= max_radius_km and dst_dist <= max_radius_km
+        )
+        route_segment_match = match_ride_segment(
+            ride,
+            original_ride.source_lat,
+            original_ride.source_lng,
+            original_ride.destination_lat,
+            original_ride.destination_lng,
+            max_pickup_detour_km=max_radius_km,
+            max_dropoff_detour_km=max_radius_km,
+        )
+        if not endpoint_match and route_segment_match is None:
             continue
 
         cand_bearing = initial_bearing_deg(

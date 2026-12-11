@@ -12,8 +12,12 @@
         <p class="text-success fw-semibold small mb-2">WELCOME TO RIDELINK</p>
         <h2 class="h3 fw-bold mb-1">Sign in to your account</h2>
         <p class="text-muted mb-4">Use the email address linked to your account.</p>
+        {% if admin_login %}
+        <p class="small text-muted mb-4">Restricted sign-in for accounts with the Administrator role.</p>
+        {% else %}
         <p class="small text-muted mb-4">Admin accounts use this sign-in too and open the Admin dashboard automatically.</p>
-        <form method="post" action="{{ url_for('auth.login', next=request.args.get('next')) }}">
+        {% endif %}
+        <form method="post" action="{{ url_for('auth.admin_login') if admin_login else url_for('auth.login', next=request.args.get('next')) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="mb-3">
                 <label for="email" class="form-label">Email address</label>

@@ -72,8 +72,12 @@ def test_only_admin_accounts_can_open_admin_routes(client, app):
 
     for email in ("only-passenger@example.com", "only-driver@example.com"):
         login_as(client, email)
-        assert client.get("/admin/").status_code == 403
-        assert client.get("/admin/users").status_code == 403
+        denied_dashboard = client.get("/admin/", follow_redirects=True)
+        assert denied_dashboard.status_code == 200
+        assert b"Access Denied" in denied_dashboard.data
+        denied_users = client.get("/admin/users", follow_redirects=True)
+        assert denied_users.status_code == 200
+        assert b"Access Denied" in denied_users.data
 
 
 def test_admin_verifies_driver_before_ride_creation(client, app):
@@ -527,4 +531,19 @@ def test_create_admin_cli_does_not_allow_public_registration(client, app):
     with app.app_context():
         public_user = User.query.filter_by(email="public-admin@example.com").one()
         assert public_user.is_admin_account is False
-        assert public_user.role == "both"
+        assert public_user.role == "passenger"
+
+
+def test_admin_login_rejects_driver_and_passenger_with_modal(client, app):
+    with app.app_context():
+        create_user("admin-page-driver@example.com", role="driver")
+        create_user("admin-page-passenger@example.com", role="passenger")
+
+    for email in ("admin-page-driver@example.com", "admin-page-passenger@example.com"):
+        denied = client.post(
+            "/admin-login",
+            data={"email": email, "password": "secret123"},
+        )
+        assert denied.status_code == 403
+        assert b"Access Denied" in denied.data
+        assert b"You are not authorized to access the Admin Dashboard" in denied.data

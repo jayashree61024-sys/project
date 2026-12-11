@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}My Passenger Bookings — RideLink{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <p class="text-success text-uppercase fw-semibold small mb-1">As a Passenger</p>
+        <h1 class="h3 fw-bold mb-0">My Passenger Bookings</h1>
+    </div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-success" href="{{ url_for('rides.driver_travel_as_passenger') }}">Search Rides</a>
+        <a class="btn btn-outline-secondary" href="{{ url_for('rides.dashboard') }}">Return to Driver Dashboard</a>
+    </div>
+</div>
+
+{% if passenger_bookings %}
+<div class="card stat-card p-3 p-md-4">
+    <div class="list-group list-group-flush">
+        {% for booking in passenger_bookings %}
+        <div class="list-group-item px-0 py-3">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                <div>
+                    <div class="fw-bold">{{ booking.ride.source_name }} → {{ booking.ride.destination_name }}</div>
+                    <div class="small text-muted mt-1">
+                        Driver: {{ booking.ride.driver.full_name }} ·
+                        {{ booking.ride.travel_date }} at {{ booking.ride.departure_time.strftime('%H:%M') }} ·
+                        {{ booking.seats_booked }} seat(s) · ₹{{ "%.2f"|format(booking.total_price) }}
+                    </div>
+                </div>
+                <span class="badge {% if booking.status == 'confirmed' %}bg-success{% elif booking.status == 'completed' %}bg-secondary{% else %}bg-danger{% endif %}">
+                    {{ booking.status|title }}
+                </span>
+            </div>
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('rides.ride_detail', ride_id=booking.ride_id) }}">Ride Details</a>
+                <a class="btn btn-sm btn-outline-success" href="{{ url_for('messages.chat', booking_id=booking.id) }}">Message Driver</a>
+                {% if booking.id in cancellable_booking_ids %}
+                <button type="button" class="btn btn-sm btn-outline-danger cancel-booking-action"
+                        data-cancel-booking
+                        data-cancel-url="{{ url_for('bookings.cancel_booking', booking_id=booking.id) }}">
+                    Cancel Booking
+                </button>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% include "booking_cancellation_modal.html" %}
+{% else %}
+<div class="card stat-card p-5 text-center text-muted">
+    <p class="mb-3">You have not booked any rides as a passenger.</p>
+    <a class="btn btn-success align-self-center" href="{{ url_for('rides.driver_travel_as_passenger') }}">Search Available Rides</a>
+</div>
+{% endif %}
+{% endblock %}

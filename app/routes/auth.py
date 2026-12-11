@@ -111,7 +111,7 @@ def register():
         user = User(
             full_name=full_name,
             email=email,
-            role="both",
+            role="passenger",
             phone_number=phone_number,
         )
         user.set_password(password)
@@ -231,6 +231,58 @@ def login():
         return redirect(url_for("rides.dashboard"))
 
     return render_template("auth/login.html")
+
+
+@auth_bp.route("/admin-login", methods=["GET", "POST"])
+@auth_bp.route("/admin/login", methods=["GET", "POST"])
+def admin_login():
+    if current_user.is_authenticated:
+        if current_user.is_admin:
+            return redirect(url_for("admin.dashboard"))
+        logout_user()
+
+    if request.method == "POST":
+        email = (request.form.get("email") or "").strip().lower()[:120]
+        password = request.form.get("password") or ""
+        user = User.query.filter_by(email=email).first()
+
+        if user is not None and user.is_active and user.check_password(password):
+            if not user.is_admin or user.role != "admin":
+                return (
+                    render_template(
+                        "auth/login.html",
+                        admin_login=True,
+                        login_error_modal={
+                            "title": "Access Denied",
+                            "message": (
+                                "Access Denied! You are not authorized to "
+                                "access the Admin Dashboard."
+                            ),
+                        },
+                    ),
+                    403,
+                )
+
+            login_user(
+                user,
+                remember=request.form.get("remember") == "on",
+            )
+            flash("Welcome to the Admin Dashboard.", "success")
+            return redirect(url_for("admin.dashboard"))
+
+        return (
+            render_template(
+                "auth/login.html",
+                admin_login=True,
+                login_error_modal={
+                    "title": "Sign-in failed",
+                    "message": "The email or password is incorrect.",
+                },
+            ),
+            401,
+        )
+
+    return render_template("auth/login.html", admin_login=True)
 
 
 @auth_bp.route("/forgot-password", methods=["GET", "POST"])

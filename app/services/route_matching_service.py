@@ -298,7 +298,13 @@ def find_matching_rides(
         Ride.started_at.is_(None),
         Ride.travel_date == travel_date,
         Ride.available_seats >= seats,
-        Ride.driver.has(User.driver_verified.is_(True)),
+        Ride.driver.has(
+            and_(
+                User.driver_verified.is_(True),
+                User.is_active_account.is_(True),
+                User.is_blocked.is_(False),
+            )
+        ),
         or_(
             Ride.travel_date > now.date(),
             and_(
@@ -332,6 +338,18 @@ def find_matching_rides(
                 (dropoff_lat, dropoff_lng),
             )
         )
+        if not coordinates_available:
+            known_pickup = BENGALURU_AREA_COORDINATES.get(
+                _normalized_location_name(pickup_name)
+            )
+            known_dropoff = BENGALURU_AREA_COORDINATES.get(
+                _normalized_location_name(dropoff_name)
+            )
+            if known_pickup and known_dropoff:
+                pickup_lat, pickup_lng = known_pickup
+                dropoff_lat, dropoff_lng = known_dropoff
+                coordinates_available = True
+
         route_match = None
         if coordinates_available:
             route_match = match_ride_segment(
@@ -448,7 +466,13 @@ def find_upcoming_dates_for_route(
         Ride.started_at.is_(None),
         Ride.travel_date != excluded_date,
         Ride.available_seats >= seats,
-        Ride.driver.has(User.driver_verified.is_(True)),
+        Ride.driver.has(
+            and_(
+                User.driver_verified.is_(True),
+                User.is_active_account.is_(True),
+                User.is_blocked.is_(False),
+            )
+        ),
         or_(
             Ride.travel_date > now.date(),
             and_(

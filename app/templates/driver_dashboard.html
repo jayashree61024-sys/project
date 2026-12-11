@@ -15,10 +15,10 @@
             <i class="bi bi-shield-check me-2"></i>{{ 'Resubmit driver verification' if current_user.verification_state == 'rejected' else 'Verification status' if current_user.verification_state == 'pending' else 'Complete driver verification' }}
         </a>
         {% endif %}
-        <a class="btn btn-outline-primary px-4" href="{{ url_for('rides.search') }}">
+        <a class="btn btn-outline-primary px-4" href="{{ url_for('rides.driver_travel_as_passenger') }}">
             <i class="bi bi-person-walking me-2"></i>Travel as Passenger
         </a>
-        <a class="btn btn-outline-secondary px-3" href="{{ url_for('rides.my_rides') }}">
+        <a class="btn btn-outline-secondary px-3" href="{{ url_for('rides.driver_passenger_bookings') }}">
             <i class="bi bi-journal-check me-2"></i>My Bookings
         </a>
     </div>
