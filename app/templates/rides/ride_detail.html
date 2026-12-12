@@ -110,6 +110,9 @@
                     <h2 class="h5 fw-bold text-success mb-0"><i class="bi bi-check-circle me-1"></i>Your Booking</h2>
                     <span class="booking-status badge {% if user_booking.status == 'completed' %}bg-secondary{% else %}bg-success{% endif %}">{{ user_booking.status|title }}</span>
                 </div>
+                {% if user_booking.status == 'confirmed' %}
+                <button type="button" class="btn btn-secondary w-100 mb-3" disabled>Already Booked</button>
+                {% endif %}
                 <p class="small text-muted mb-3">
                     Seats booked: <strong>{{ user_booking.seats_booked }}</strong> &bull;
                     Total: <strong>₹{{ "%.2f"|format(user_booking.total_price) }}</strong> &bull;

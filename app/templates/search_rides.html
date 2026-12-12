@@ -111,6 +111,11 @@
                     <div class="mt-2">Driver route: {{ match.ride.source_name }} → {{ match.ride.destination_name }}</div>
                 </div>
 
+                {% if match.ride.id in booked_ride_ids %}
+                <button type="button" class="btn btn-secondary btn-sm w-100 mt-auto" disabled>
+                    Already Booked
+                </button>
+                {% else %}
                 <a href="{{ url_for(
                     'rides.ride_detail',
                     ride_id=match.ride.id,
@@ -122,6 +127,7 @@
                     dropoff_name=filters.destination,
                     requested_travel_date=filters.travel_date
                 ) }}" class="btn btn-success btn-sm w-100 mt-auto">Book Ride</a>
+                {% endif %}
             </div>
         </div>
     </div>

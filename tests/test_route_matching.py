@@ -2,9 +2,9 @@ import json
 from datetime import date, datetime, time, timedelta, timezone
 
 from app.extensions import db
-from app.models import Ride
+from app.models import Booking, Ride
 from app.services.route_matching_service import find_matching_rides
-from tests.conftest import create_ride, create_user
+from tests.conftest import create_ride, create_user, login_as
 
 
 def _set_route_geometry(ride, longitude_latitude_points):
@@ -146,6 +146,85 @@ def test_route_matching_applies_departure_seat_date_and_status_filters(app):
         ride.status = "active"
         db.session.commit()
         assert find_matching_rides(**match_args) == []
+
+
+def test_devika_ride_is_searchable_by_arjun_driver_travel_as_passenger(client, app):
+    travel_date = date.today() + timedelta(days=1)
+    with app.app_context():
+        devika = create_user(
+            "demo.driver1@ridelink.test",
+            "Devika Rao",
+            role="driver",
+        )
+        arjun = create_user(
+            "demo.driver2@ridelink.test",
+            "Arjun Menon",
+            role="driver",
+        )
+        ride = create_ride(
+            devika,
+            source_name="Whitefield, Bengaluru",
+            source_lat=12.9698,
+            source_lng=77.7500,
+            destination_name="Marathahalli, Bengaluru",
+            destination_lat=12.9591,
+            destination_lng=77.6974,
+            travel_date=travel_date,
+            departure_time=time(8, 30),
+            total_seats=3,
+        )
+        ride_id = ride.id
+        arjun_id = arjun.id
+
+    login_as(client, "demo.driver2@ridelink.test")
+    response = client.get(
+        "/driver/travel-as-passenger",
+        query_string={
+            "source": "whitefield",
+            "destination": "maratha",
+            "travel_date": travel_date.isoformat(),
+            "seats": 1,
+        },
+    )
+    assert response.status_code == 200
+    assert b"Devika Rao" in response.data
+    assert b"Whitefield, Bengaluru" in response.data
+    assert b"Marathahalli, Bengaluru" in response.data
+    assert b"3 seats available" in response.data
+    assert b"Book Now" in response.data
+
+    book_response = client.post(
+        f"/driver/travel-as-passenger/{ride_id}/book",
+        data={
+            "seats_booked": "1",
+            "payment_method": "cash",
+            "pickup_lat": "12.9698",
+            "pickup_lng": "77.7500",
+            "dropoff_lat": "12.9591",
+            "dropoff_lng": "77.6974",
+        },
+        follow_redirects=True,
+    )
+    assert book_response.status_code == 200
+    assert b"Passenger booking confirmed" in book_response.data
+
+    with app.app_context():
+        ride = db.session.get(type(ride), ride_id)
+        assert ride.available_seats == 2
+        assert Booking.query.filter_by(
+            ride_id=ride_id,
+            passenger_id=arjun_id,
+            status="confirmed",
+        ).count() == 1
+
+    other_rides = find_matching_rides(
+        passenger_id=arjun_id,
+        pickup_name="Whitefield",
+        dropoff_name="Marathahalli",
+        travel_date=travel_date,
+        seats=1,
+    )
+    assert [match.ride.id for match in other_rides] == [ride_id]
 
 
 def test_route_matching_ranks_lower_detours_before_departure_time(app):

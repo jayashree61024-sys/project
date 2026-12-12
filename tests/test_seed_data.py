@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from decimal import Decimal
 
 from app.extensions import db
 from app.models import (
@@ -93,6 +94,29 @@ def test_compact_seed_preserves_registered_users_and_updates_dates(app):
         original_hash = real_user.password_hash
         real_ride = create_ride(real_user)
         real_ride_id = real_ride.id
+        genuine_booking = Booking(
+            ride_id=real_ride.id,
+            passenger_id=real_user.id,
+            seats_booked=1,
+            total_price=Decimal("15.00"),
+            payment_method="cash",
+            status="confirmed",
+        )
+        db.session.add(genuine_booking)
+        db.session.flush()
+        real_ride.available_seats -= 1
+        db.session.add(
+            Payment(
+                booking_id=genuine_booking.id,
+                passenger_id=real_user.id,
+                driver_id=real_user.id,
+                amount=Decimal("15.00"),
+                payment_method="cash",
+                payment_status="paid",
+            )
+        )
+        genuine_booking_id = genuine_booking.id
+        db.session.commit()
 
     seed_demo_data(app)
 
@@ -106,6 +130,8 @@ def test_compact_seed_preserves_registered_users_and_updates_dates(app):
         ).one()
         assert scheduled.travel_date == date.today() + timedelta(days=1)
         assert db.session.get(Ride, real_ride_id) is not None
+        assert db.session.get(Booking, genuine_booking_id) is not None
+        assert Payment.query.filter_by(booking_id=genuine_booking_id).count() == 1
 
 
 def test_compact_seed_supports_passenger_and_driver_login(client, app):

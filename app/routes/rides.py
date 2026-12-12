@@ -298,6 +298,18 @@ def driver_travel_as_passenger():
                         (dest_lat, dest_lng),
                     )
                 )
+                current_app.logger.info(
+                    "Travel-as-passenger search passenger_id=%s source=%r destination=%r date=%s seats=%s latlng=(%r,%r)-(%r,%r)",
+                    current_user.id,
+                    source_q,
+                    dest_q,
+                    travel_date,
+                    seats,
+                    source_lat,
+                    source_lng,
+                    dest_lat,
+                    dest_lng,
+                )
                 matches = find_matching_rides(
                     passenger_id=current_user.id,
                     pickup_lat=source_lat if coordinates_selected else None,
@@ -316,6 +328,13 @@ def driver_travel_as_passenger():
         search_attempted=search_attempted,
         search_error=search_error,
         today=date.today().isoformat(),
+        booked_ride_ids={
+            booking.ride_id
+            for booking in Booking.query.filter(
+                Booking.passenger_id == current_user.id,
+                Booking.status == "confirmed",
+            ).all()
+        },
         filters={
             "source": source_q,
             "destination": dest_q,
@@ -499,6 +518,16 @@ def search():
                         ],
                     )
 
+    booked_ride_ids = set()
+    if current_user.is_authenticated and current_user.can_book():
+        booked_ride_ids = {
+            booking.ride_id
+            for booking in Booking.query.filter(
+                Booking.passenger_id == current_user.id,
+                Booking.status == "confirmed",
+            ).all()
+        }
+
     return render_template(
         "search_rides.html",
         matches=matches,
@@ -506,6 +535,7 @@ def search():
         search_attempted=search_attempted,
         search_error=search_error,
         today=date.today().isoformat(),
+        booked_ride_ids=booked_ride_ids,
         filters={
             "source": source_q,
             "destination": dest_q,

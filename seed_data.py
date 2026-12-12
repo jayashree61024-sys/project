@@ -1,9 +1,11 @@
 """Create the small, repeatable RideLink college-demonstration dataset."""
 
 import json
+from contextlib import nullcontext
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 
+from flask import has_app_context
 from sqlalchemy import or_
 
 from app import create_app
@@ -43,6 +45,11 @@ DRIVERS = [
     ("demo.driver2@ridelink.test", "Arjun Menon", "approved", "Maruti Baleno", "KA05PQ6202"),
     ("demo.driver4@ridelink.test", "Karthik Shetty", "pending", "Tata Nexon", "KA51TU8404"),
 ]
+DEMO_USER_EMAILS = {
+    ADMIN_EMAIL,
+    *(email for email, _ in PASSENGERS),
+    *(email for email, *_rest in DRIVERS),
+}
 
 LOCATIONS = {
     "electronic_city": ("Electronic City", 12.8452, 77.6602),
@@ -70,115 +77,145 @@ def _route(*keys: str) -> str:
 
 
 def _cleanup_old_records() -> None:
-    """Remove only old demo/test records while preserving real registered rides."""
-    selected_emails = {ADMIN_EMAIL}
-    selected_emails.update(email for email, _ in PASSENGERS)
-    selected_emails.update(email for email, *_rest in DRIVERS)
-
-    removable_test_users = User.query.filter(
-        (User.email.like("%@ridelink.test"))
-        | (User.email.like("%@example.com"))
-        | (User.email.like("test.%"))
-    ).all()
-    removable_test_users = [
-        user for user in removable_test_users if user.email not in selected_emails
-    ]
-    removable_test_user_ids = {user.id for user in removable_test_users}
+    """Remove demo records exactly, preserving genuine registered users and records."""
+    demo_users = User.query.filter(User.email.in_(DEMO_USER_EMAILS)).all()
+    demo_user_ids = {user.id for user in demo_users}
 
     demo_rides = Ride.query.filter(
-        Ride.notes.like("RideLink demo seed%")
+        or_(
+            Ride.notes.like(f"{DEMO_MARKER}:%"),
+            Ride.driver_id.in_(demo_user_ids) if demo_user_ids else False,
+        )
     ).all()
-    removable_ride_ids = {ride.id for ride in demo_rides}
-    removable_ride_ids.update(
-        ride.id
-        for ride in Ride.query.filter(Ride.driver_id.in_(removable_test_user_ids)).all()
-        if removable_test_user_ids
-    )
+    demo_ride_ids = {ride.id for ride in demo_rides}
 
-    removable_booking_ids = {
+    demo_booking_ids = {
         booking.id
         for booking in Booking.query.filter(
             or_(
-                Booking.ride_id.in_(removable_ride_ids),
-                Booking.passenger_id.in_(removable_test_user_ids),
+                Booking.ride_id.in_(demo_ride_ids) if demo_ride_ids else False,
+                Booking.passenger_id.in_(demo_user_ids) if demo_user_ids else False,
             )
         ).all()
-        if removable_ride_ids or removable_test_user_ids
     }
 
-    if removable_booking_ids:
-        db.session.query(AdminRideRemoval).filter(
-            or_(
-                AdminRideRemoval.booking_id.in_(removable_booking_ids),
-                AdminRideRemoval.replacement_booking_id.in_(removable_booking_ids),
-            )
-        ).delete(synchronize_session=False)
-        db.session.query(Cancellation).filter(
-            or_(
-                Cancellation.booking_id.in_(removable_booking_ids),
-                Cancellation.ride_id.in_(removable_ride_ids),
-                Cancellation.replacement_booking_id.in_(removable_booking_ids),
-            )
-        ).delete(synchronize_session=False)
-        db.session.query(Payment).filter(
-            Payment.booking_id.in_(removable_booking_ids)
-        ).delete(synchronize_session=False)
-
-    removable_message_ids = {
+    demo_message_ids = {
         message.id
         for message in Message.query.filter(
             or_(
-                Message.ride_id.in_(removable_ride_ids),
-                Message.booking_id.in_(removable_booking_ids),
+                Message.ride_id.in_(demo_ride_ids) if demo_ride_ids else False,
+                Message.booking_id.in_(demo_booking_ids) if demo_booking_ids else False,
+                Message.sender_id.in_(demo_user_ids) if demo_user_ids else False,
+                Message.recipient_id.in_(demo_user_ids) if demo_user_ids else False,
             )
         ).all()
-        if removable_ride_ids or removable_booking_ids
     }
-    if removable_message_ids:
+
+    # Delete dependants before the records they reference.
+    if demo_message_ids:
         db.session.query(AdminReview).filter(
-            AdminReview.message_id.in_(removable_message_ids)
+            AdminReview.message_id.in_(demo_message_ids)
         ).delete(synchronize_session=False)
     db.session.query(SupportComplaint).filter(
         or_(
-            SupportComplaint.ride_id.in_(removable_ride_ids),
-            SupportComplaint.booking_id.in_(removable_booking_ids),
+            SupportComplaint.ride_id.in_(demo_ride_ids) if demo_ride_ids else False,
+            SupportComplaint.booking_id.in_(demo_booking_ids) if demo_booking_ids else False,
+            SupportComplaint.reporter_id.in_(demo_user_ids) if demo_user_ids else False,
+            SupportComplaint.reported_user_id.in_(demo_user_ids) if demo_user_ids else False,
+        )
+    ).delete(synchronize_session=False)
+    db.session.query(AdminRideRemoval).filter(
+        or_(
+            AdminRideRemoval.booking_id.in_(demo_booking_ids) if demo_booking_ids else False,
+            AdminRideRemoval.replacement_booking_id.in_(demo_booking_ids)
+            if demo_booking_ids else False,
+        )
+    ).delete(synchronize_session=False)
+    db.session.query(Cancellation).filter(
+        or_(
+            Cancellation.booking_id.in_(demo_booking_ids) if demo_booking_ids else False,
+            Cancellation.ride_id.in_(demo_ride_ids) if demo_ride_ids else False,
+            Cancellation.passenger_id.in_(demo_user_ids) if demo_user_ids else False,
+            Cancellation.cancelled_by_user_id.in_(demo_user_ids) if demo_user_ids else False,
+            Cancellation.replacement_booking_id.in_(demo_booking_ids)
+            if demo_booking_ids else False,
+        )
+    ).delete(synchronize_session=False)
+    db.session.query(Payment).filter(
+        or_(
+            Payment.booking_id.in_(demo_booking_ids) if demo_booking_ids else False,
+            Payment.passenger_id.in_(demo_user_ids) if demo_user_ids else False,
+            Payment.driver_id.in_(demo_user_ids) if demo_user_ids else False,
+        )
+    ).delete(synchronize_session=False)
+    db.session.query(Message).filter(
+        or_(
+            Message.ride_id.in_(demo_ride_ids) if demo_ride_ids else False,
+            Message.booking_id.in_(demo_booking_ids) if demo_booking_ids else False,
+            Message.sender_id.in_(demo_user_ids) if demo_user_ids else False,
+            Message.recipient_id.in_(demo_user_ids) if demo_user_ids else False,
+        )
+    ).delete(synchronize_session=False)
+    db.session.query(Notification).filter(
+        or_(
+            Notification.related_ride_id.in_(demo_ride_ids) if demo_ride_ids else False,
+            Notification.related_booking_id.in_(demo_booking_ids) if demo_booking_ids else False,
+            Notification.user_id.in_(demo_user_ids) if demo_user_ids else False,
+        )
+    ).delete(synchronize_session=False)
+    db.session.query(RideLocation).filter(
+        or_(
+            RideLocation.ride_id.in_(demo_ride_ids) if demo_ride_ids else False,
+            RideLocation.driver_id.in_(demo_user_ids) if demo_user_ids else False,
+        )
+    ).delete(synchronize_session=False)
+    db.session.query(EnvironmentalStat).filter(
+        or_(
+            EnvironmentalStat.ride_id.in_(demo_ride_ids) if demo_ride_ids else False,
+            EnvironmentalStat.user_id.in_(demo_user_ids) if demo_user_ids else False,
         )
     ).delete(synchronize_session=False)
 
-    if removable_ride_ids or removable_booking_ids:
-        db.session.query(Message).filter(
+    if demo_ride_ids:
+        db.session.query(AdminAction).filter(
             or_(
-                Message.ride_id.in_(removable_ride_ids),
-                Message.booking_id.in_(removable_booking_ids),
+                (AdminAction.entity_type == "ride")
+                & (AdminAction.entity_id.in_(demo_ride_ids)),
+                (AdminAction.entity_type == "booking")
+                & (AdminAction.entity_id.in_(demo_booking_ids)),
             )
         ).delete(synchronize_session=False)
-        db.session.query(Notification).filter(
-            or_(
-                Notification.related_ride_id.in_(removable_ride_ids),
-                Notification.related_booking_id.in_(removable_booking_ids),
-            )
-        ).delete(synchronize_session=False)
-        db.session.query(RideLocation).filter(
-            RideLocation.ride_id.in_(removable_ride_ids)
-        ).delete(synchronize_session=False)
-        db.session.query(EnvironmentalStat).filter(
-            EnvironmentalStat.ride_id.in_(removable_ride_ids)
-        ).delete(synchronize_session=False)
-        db.session.query(Booking).filter(
-            or_(
-                Booking.ride_id.in_(removable_ride_ids),
-                Booking.passenger_id.in_(removable_test_user_ids),
-            )
-        ).delete(synchronize_session=False)
-        db.session.query(Ride).filter(
-            Ride.id.in_(removable_ride_ids)
-        ).delete(synchronize_session=False)
+    db.session.query(Booking).filter(
+        or_(
+            Booking.ride_id.in_(demo_ride_ids) if demo_ride_ids else False,
+            Booking.passenger_id.in_(demo_user_ids) if demo_user_ids else False,
+        )
+    ).delete(synchronize_session=False)
+    db.session.query(Ride).filter(
+        or_(
+            Ride.id.in_(demo_ride_ids) if demo_ride_ids else False,
+        )
+    ).delete(synchronize_session=False)
 
-    for user in removable_test_users:
-        db.session.delete(user)
+    # Remove demo accounts except the preserved admin account.
+    demo_passenger_driver_ids = {
+        user_id for user_id in demo_user_ids
+        if user_id not in {
+            admin.id for admin in User.query.filter(
+                User.email == ADMIN_EMAIL
+            ).all()
+        }
+    }
+    if demo_passenger_driver_ids:
+        db.session.query(PasswordResetToken).filter(
+            PasswordResetToken.user_id.in_(demo_passenger_driver_ids)
+        ).delete(synchronize_session=False)
+        for user in User.query.filter(User.id.in_(demo_passenger_driver_ids)).all():
+            db.session.delete(user)
 
-    db.session.query(LoginAttempt).delete(synchronize_session=False)
-    db.session.query(PasswordResetToken).delete(synchronize_session=False)
+    db.session.query(LoginAttempt).filter(
+        LoginAttempt.email.in_(DEMO_USER_EMAILS)
+    ).delete(synchronize_session=False)
     db.session.flush()
 
 
@@ -205,7 +242,8 @@ def _ensure_passenger(email: str, name: str) -> User:
         user = User(email=email, full_name=name, role="passenger")
         user.set_password(DEMO_PASSWORD)
         db.session.add(user)
-        return user
+    else:
+        user.set_password(DEMO_PASSWORD)
     user.full_name = name
     user.role = "passenger"
     user.is_admin_account = False
@@ -226,30 +264,22 @@ def _ensure_driver(
         user = User(email=email, full_name=name, role="driver")
         user.set_password(DEMO_PASSWORD)
         db.session.add(user)
-        user.full_name = name
-        user.role = "driver"
-        user.is_admin_account = False
-        user.is_blocked = False
-        user.is_active_account = True
-        user.vehicle_make_model = vehicle
-        user.vehicle_plate = plate
-        user.driver_verified = verification == "approved"
-        user.driver_verification_requested = verification == "pending"
-        user.driver_verification_status = verification
-        user.driver_rejection_reason = None
-        user.driver_verified_at = (
-            datetime.now(timezone.utc) if verification == "approved" else None
-        )
-        return user
+    else:
+        user.set_password(DEMO_PASSWORD)
     user.full_name = name
     user.role = "driver"
     user.is_admin_account = False
     user.is_blocked = False
     user.is_active_account = True
-    if not user.vehicle_make_model:
-        user.vehicle_make_model = vehicle
-    if not user.vehicle_plate:
-        user.vehicle_plate = plate
+    user.vehicle_make_model = vehicle
+    user.vehicle_plate = plate
+    user.driver_verified = verification == "approved"
+    user.driver_verification_requested = verification == "pending"
+    user.driver_verification_status = verification
+    user.driver_rejection_reason = None
+    user.driver_verified_at = (
+        datetime.now(timezone.utc) if verification == "approved" else None
+    )
     return user
 
 
@@ -343,10 +373,11 @@ def _create_booking(
     return booking
 
 
-def seed_demo_data(app=None) -> dict[str, int]:
+def _seed_demo_data_unwrapped(app=None) -> dict[str, int]:
     """Reset presentation records safely; preserve existing real registered users."""
     app = app or create_app()
-    with app.app_context():
+    app_context = nullcontext() if has_app_context() else app.app_context()
+    with app_context:
         existing_counts = {
             "users": User.query.count(),
             "rides": Ride.query.count(),
@@ -527,7 +558,6 @@ def seed_demo_data(app=None) -> dict[str, int]:
 
         db.session.flush()
         record_environmental_impact_for_ride(ride_completed)
-        db.session.commit()
 
         return {
             "users_added": max(
@@ -543,6 +573,20 @@ def seed_demo_data(app=None) -> dict[str, int]:
             "demo_bookings": Booking.query.count(),
             "environmental_records": EnvironmentalStat.query.count(),
         }
+
+
+def seed_demo_data(app=None) -> dict[str, int]:
+    """Reset and recreate the demo dataset in one rollback-safe transaction."""
+    app = app or create_app()
+    with app.app_context():
+        try:
+            db.session.begin()
+            summary = _seed_demo_data_unwrapped(app)
+            db.session.commit()
+            return summary
+        except Exception:
+            db.session.rollback()
+            raise
 
 
 def main() -> None:

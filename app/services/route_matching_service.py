@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time
 from difflib import SequenceMatcher
 
+from flask import current_app
 from sqlalchemy import and_, or_
 
 from app.models import Ride, User
@@ -110,11 +111,17 @@ def _same_location(search_name: str | None, ride_name: str) -> bool:
         return False
     if search == ride:
         return True
-    if min(len(search), len(ride)) >= 5 and (
-        ride.startswith(search + " ") or search.startswith(ride + " ")
+    shorter = search if len(search) <= len(ride) else ride
+    longer = ride if shorter == search else search
+    if len(shorter) >= 4 and (
+        longer == shorter
+        or longer.startswith(shorter)
+        or longer.endswith(shorter)
+        or longer.startswith(shorter + " ")
+        or longer.endswith(" " + shorter)
     ):
         return True
-    return min(len(search), len(ride)) >= 5 and SequenceMatcher(
+    return len(shorter) >= 5 and SequenceMatcher(
         None, search, ride
     ).ratio() >= 0.88
 
@@ -293,6 +300,19 @@ def find_matching_rides(
 ) -> list[RideRouteMatch]:
     """Find future scheduled rides by road geometry or normalized endpoint names."""
     now = datetime.now()
+    exact_name_candidate_count = Ride.query.filter(
+        Ride.status == "scheduled",
+        Ride.started_at.is_(None),
+        Ride.travel_date == travel_date,
+        Ride.available_seats >= seats,
+        or_(
+            Ride.travel_date > now.date(),
+            and_(
+                Ride.travel_date == now.date(),
+                Ride.departure_time > now.time(),
+            ),
+        ),
+    ).count()
     query = Ride.query.filter(
         Ride.status == "scheduled",
         Ride.started_at.is_(None),
@@ -316,6 +336,14 @@ def find_matching_rides(
     if passenger_id is not None:
         query = query.filter(Ride.driver_id != passenger_id)
     candidates = query.order_by(Ride.departure_time.asc(), Ride.id.asc()).all()
+    current_app.logger.info(
+        "Ride search filters eligible_before_names=%s candidates_after_owner_driver_filter=%s passenger_id=%s date=%s seats=%s",
+        exact_name_candidate_count,
+        len(candidates),
+        passenger_id,
+        travel_date,
+        seats,
+    )
 
     matches = []
     for ride in candidates:
@@ -351,7 +379,15 @@ def find_matching_rides(
                 coordinates_available = True
 
         route_match = None
-        if coordinates_available:
+        exact_name_match = (
+            _same_location(pickup_name, ride.source_name)
+            and _same_location(dropoff_name, ride.destination_name)
+        )
+        if exact_name_match:
+            pickup_detour = 0.0
+            dropoff_detour = 0.0
+            route_fraction = 1.0
+        elif coordinates_available:
             route_match = match_ride_segment(
                 ride,
                 pickup_lat,
@@ -361,8 +397,9 @@ def find_matching_rides(
                 max_pickup_detour_km,
                 max_dropoff_detour_km,
             )
-
-        if route_match is not None:
+        if exact_name_match:
+            pass
+        elif route_match is not None:
             pickup_detour, dropoff_detour, segment_route_length = route_match
             route = _route_coordinates(ride)
             full_route_length = sum(
@@ -371,12 +408,6 @@ def find_matching_rides(
             if full_route_length <= 0:
                 full_route_length = ride.distance_km
             route_fraction = min(1.0, segment_route_length / full_route_length)
-        elif _same_location(pickup_name, ride.source_name) and _same_location(
-            dropoff_name, ride.destination_name
-        ):
-            pickup_detour = 0.0
-            dropoff_detour = 0.0
-            route_fraction = 1.0
         elif coordinates_available and not ride.encoded_polyline:
             pickup_detour = haversine_km(
                 pickup_lat, pickup_lng, ride.source_lat, ride.source_lng

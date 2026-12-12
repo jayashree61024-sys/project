@@ -2,6 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from flask import current_app
 from sqlalchemy import and_, or_, update
+from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
 from app.models import Booking, Notification, Payment, Ride, User
@@ -198,5 +199,11 @@ def create_booking(
         )
     )
 
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError as exc:
+        db.session.rollback()
+        raise BookingError(
+            "You already have a confirmed booking on this ride."
+        ) from exc
     return booking

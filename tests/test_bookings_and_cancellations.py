@@ -131,6 +131,110 @@ def test_booking_prevents_overbooking_duplicate_and_self_booking(client, app):
         assert Booking.query.filter_by(ride_id=ride_id, status="confirmed").count() == 1
 
 
+def test_cancelled_booking_can_be_rebooked_but_duplicate_passenger_booking_is_blocked(client, app):
+    with app.app_context():
+        driver = create_user("rebook-driver@example.com", "Rebook Driver", role="driver")
+        ananya = create_user(
+            "demo.passenger1@ridelink.test",
+            "Ananya Rao",
+            role="passenger",
+        )
+        rohan = create_user(
+            "demo.passenger2@ridelink.test",
+            "Rohan Kumar",
+            role="passenger",
+        )
+        ride = create_ride(
+            driver,
+            source_name="Electronic City",
+            destination_name="Koramangala",
+            total_seats=2,
+        )
+        ride_id = ride.id
+        ride_date = ride.travel_date.isoformat()
+        ananya_id = ananya.id
+        rohan_id = rohan.id
+
+    login_as(client, "demo.passenger1@ridelink.test")
+    first = client.post(
+        f"/rides/{ride_id}/book",
+        data={"seats_booked": 1, "payment_method": "cash"},
+        follow_redirects=True,
+    )
+    assert b"Booking confirmed" in first.data
+
+    details = client.get(f"/rides/{ride_id}")
+    assert b"Already Booked" in details.data
+    assert b"Confirm Booking" not in details.data
+    search_results = client.get(
+        "/rides/search",
+        query_string={
+            "source": "Electronic City",
+            "destination": "Koramangala",
+            "travel_date": ride_date,
+            "seats": 1,
+        },
+    )
+    assert b"Already Booked" in search_results.data
+
+    duplicate = client.post(
+        f"/rides/{ride_id}/book",
+        data={"seats_booked": 1, "payment_method": "cash"},
+        follow_redirects=True,
+    )
+    assert b"already have a confirmed booking" in duplicate.data
+
+    with app.app_context():
+        booking = Booking.query.filter_by(
+            ride_id=ride_id,
+            passenger_id=ananya_id,
+            status="confirmed",
+        ).one()
+        booking_id = booking.id
+
+    cancelled = client.post(
+        f"/bookings/{booking_id}/cancel",
+        data={"reason": "Plans changed"},
+        follow_redirects=True,
+    )
+    assert cancelled.status_code == 200
+
+    details = client.get(f"/rides/{ride_id}")
+    assert b"Already Booked" not in details.data
+    assert b"Confirm Booking" in details.data
+
+    rebooked = client.post(
+        f"/rides/{ride_id}/book",
+        data={"seats_booked": 1, "payment_method": "cash"},
+        follow_redirects=True,
+    )
+    assert b"Booking confirmed" in rebooked.data
+
+    login_as(client, "demo.passenger2@ridelink.test")
+    rohan_booking = client.post(
+        f"/rides/{ride_id}/book",
+        data={"seats_booked": 1, "payment_method": "cash"},
+        follow_redirects=True,
+    )
+    assert b"Booking confirmed" in rohan_booking.data
+    rohan_details = client.get(f"/rides/{ride_id}")
+    assert b"Already Booked" in rohan_details.data
+
+    with app.app_context():
+        ride = db.session.get(Ride, ride_id)
+        assert ride.available_seats == 0
+        assert Booking.query.filter_by(
+            ride_id=ride_id,
+            passenger_id=ananya_id,
+            status="confirmed",
+        ).count() == 1
+        assert Booking.query.filter_by(
+            ride_id=ride_id,
+            passenger_id=rohan_id,
+            status="confirmed",
+        ).count() == 1
+
+
 def test_past_scheduled_ride_cannot_be_booked(client, app):
     from datetime import date, timedelta
 

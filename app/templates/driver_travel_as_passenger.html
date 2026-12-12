@@ -64,6 +64,9 @@
                     Driver: {{ match.ride.driver.full_name }}<br>
                     {{ match.ride.available_seats }} seats available
                 </div>
+                {% if match.ride.id in booked_ride_ids %}
+                <button type="button" class="btn btn-secondary w-100 mt-auto" disabled>Already Booked</button>
+                {% else %}
                 <form method="post" action="{{ url_for('rides.driver_book_as_passenger', ride_id=match.ride.id) }}" class="mt-auto">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="pickup_lat" value="{{ filters.source_lat }}">
@@ -77,8 +80,9 @@
                         <option value="cash">Cash</option>
                         <option value="upi">UPI</option>
                     </select>
-                    <button type="submit" class="btn btn-success w-100">Book Seat</button>
+                    <button type="submit" class="btn btn-success w-100">Book Now</button>
                 </form>
+                {% endif %}
             </div>
         </div>
     </div>
